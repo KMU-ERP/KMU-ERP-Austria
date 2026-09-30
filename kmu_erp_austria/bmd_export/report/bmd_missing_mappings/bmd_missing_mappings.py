@@ -51,7 +51,13 @@ def execute(filters=None):
 
 def _columns():
 	return [
-		{"fieldname": "voucher_type", "label": _("Voucher Type"), "fieldtype": "Data", "width": 140},
+		{
+			"fieldname": "voucher_type",
+			"label": _("Voucher Type"),
+			"fieldtype": "Select",
+			"options": "Sales Invoice\nPurchase Invoice",
+			"width": 140,
+		},
 		{
 			"fieldname": "voucher_name",
 			"label": _("Voucher"),

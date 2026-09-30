@@ -12,10 +12,10 @@ def validate_date_range(valid_from: date | None, valid_to: date | None) -> None:
 		frappe.throw(_("Valid From must not be later than Valid To."))
 
 
-def validate_account_number(value: str, label: str = "BMD account") -> str:
+def validate_account_number(value: str, label: str = "BMD Account") -> str:
 	value = (value or "").strip()
 	if not value or len(value) > 10 or not value.isdigit():
-		frappe.throw(_("{0} must contain 1 to 10 digits.").format(label))
+		frappe.throw(_("{0} must contain 1 to 10 digits.").format(_(label)))
 	return value
 
 

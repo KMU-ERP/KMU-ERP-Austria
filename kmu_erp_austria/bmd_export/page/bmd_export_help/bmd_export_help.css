@@ -52,8 +52,32 @@
 	margin-top: 0;
 }
 
+.bmd-help-content h3 {
+	font-size: 1.1rem;
+	margin-top: 1.25rem;
+}
+
 .bmd-help-content li {
 	margin-bottom: 0.4rem;
+}
+
+.bmd-help-table-wrapper {
+	overflow-x: auto;
+}
+
+.bmd-help-table th,
+.bmd-help-table td {
+	vertical-align: top;
+}
+
+.bmd-help-table th:first-child,
+.bmd-help-table td:first-child {
+	width: 30%;
+}
+
+.bmd-help-table code {
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .bmd-help-content pre {
