@@ -111,7 +111,7 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 					<p>${__("Every exported target value must be resolved unambiguously for the Company and posting date. Missing or equally ranked mappings block the preview.")}</p>
 					<p>${__("In every mapping, select the same Company and enable Active. Valid From and Valid To refer to the invoice posting date and include both boundary dates. Leave them empty for unlimited validity. For a change at year-end, end the old mapping on 31.12.2026 and start the new one on 01.01.2027.")}</p>
 					<p>${__("Start with Priority 0. Account and tax mappings with more populated matching conditions take precedence; among mappings with the same specificity, the higher Priority wins. Party and dimension mappings use Priority to resolve competing matches. Avoid overlaps with the same rank. Sales and Purchase do not automatically outrank Both in tax mappings.")}</p>
-					<p>${__("Identical account numbers are never treated as an automatic mapping.")}</p>
+					<p>${__("Use Automatically Map Accounts in BMD Accounts or Account Mappings to create mappings for matching account numbers in this Company. Existing mappings are preserved. Leading zeros are ignored only when the match is unique; missing or ambiguous matches are listed for manual mapping.")}</p>
 					<ol start="5">
 						<li>
 							<h3>${__("Map income and expense accounts")}</h3>

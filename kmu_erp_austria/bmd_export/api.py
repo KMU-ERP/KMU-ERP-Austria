@@ -20,6 +20,7 @@ from kmu_erp_austria.bmd_export.services.account_import import (
 	import_accounts as import_account_rows,
 	preview_accounts,
 )
+from kmu_erp_austria.bmd_export.services.account_mapping import auto_map_accounts as auto_map_account_rows
 
 
 @frappe.whitelist()
@@ -127,3 +128,15 @@ def import_accounts(company: str, file_url: str, source: str = "") -> dict:
 	require_manager_role()
 	require_company(company)
 	return import_account_rows(company, file_url, source)
+
+
+@frappe.whitelist(methods=["POST"])
+def auto_map_accounts(company: str) -> dict:
+	require_manager_role()
+	require_company(company)
+	for doctype in ("Account", "BMD Account", "BMD Account Mapping"):
+		frappe.has_permission(doctype, ptype="read", throw=True)
+	frappe.has_permission("BMD Account Mapping", ptype="create", throw=True)
+	# Keep simultaneous requests for this company serialized until the HTTP transaction commits.
+	frappe.db.get_value("Company", company, "name", for_update=True)
+	return auto_map_account_rows(company)

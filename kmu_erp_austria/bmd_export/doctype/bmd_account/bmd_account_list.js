@@ -1,4 +1,5 @@
 frappe.listview_settings["BMD Account"] = {
+	hide_name_column: true,
 	onload(listview) {
 		if (!(frappe.user.has_role("BMD Export Manager") || frappe.user.has_role("System Manager"))) {
 			return;

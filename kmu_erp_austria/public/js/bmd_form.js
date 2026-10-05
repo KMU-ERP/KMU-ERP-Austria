@@ -25,6 +25,38 @@ bmd_form_doctypes.forEach((doctype) => {
 	frappe.ui.form.on(doctype, {
 		setup(frm) {
 			apply_bmd_form_style(frm);
+			if (doctype === "BMD Account Mapping") {
+				frm.set_query("erpnext_account", () => ({
+					filters: { company: frm.doc.company || "", is_group: 0, disabled: 0 },
+				}));
+				frm.set_query("bmd_account", () => ({
+					filters: { company: frm.doc.company || "", active: 1 },
+				}));
+				const account_field = frm.fields_dict.bmd_account;
+				if (!account_field.__bmd_number_labels) {
+					const merge_duplicates = account_field.merge_duplicates.bind(account_field);
+					account_field.merge_duplicates = (results) =>
+						merge_duplicates(results).map((item) => {
+							if (item.action || !item.value || !item.description) return item;
+							const prefix = `${item.value}, `;
+							const description = item.description === item.value
+								? ""
+								: item.description.startsWith(prefix)
+									? item.description.slice(prefix.length)
+									: item.description;
+							return { ...item, description };
+						});
+					account_field.__bmd_number_labels = true;
+				}
+			}
+		},
+		company(frm) {
+			if (doctype !== "BMD Account Mapping") return;
+			["erpnext_account", "bmd_account"].forEach((fieldname) => {
+				const field = frm.fields_dict[fieldname];
+				if (field.$input) field.$input.cache = {};
+				if (field.awesomplete) field.awesomplete.list = [];
+			});
 		},
 		refresh(frm) {
 			apply_bmd_form_style(frm);

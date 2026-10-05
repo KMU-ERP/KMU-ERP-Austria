@@ -100,11 +100,11 @@ def after_migrate():
 	the revenue and expense accounts, as they are assigned later. So it is important to import Item Group Accounts Assignment
 	after the migration.
 	"""
+	from kmu_erp_austria.bmd_export.setup import ensure_bmd_export_defaults
+
+	ensure_bmd_export_defaults()
+
 	if not frappe.is_setup_complete():
 		return
 
 	app_setup()
-
-	from kmu_erp_austria.bmd_export.setup import ensure_bmd_export_defaults
-
-	ensure_bmd_export_defaults()

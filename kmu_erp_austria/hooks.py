@@ -64,7 +64,10 @@ doctype_js = {
 	"BMD Party Mapping": "public/js/bmd_form.js",
 	"BMD Tax Mapping": "public/js/bmd_form.js",
 }
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
+doctype_list_js = {
+	"BMD Account": "public/js/bmd_account_mapping.js",
+	"BMD Account Mapping": "public/js/bmd_account_mapping.js",
+}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
 
@@ -105,6 +108,7 @@ doctype_js = {
 # Installation
 # ------------
 
+after_install = "kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults"
 after_migrate = ["kmu_erp_austria.install.after_migrate"]
 
 # Uninstallation
