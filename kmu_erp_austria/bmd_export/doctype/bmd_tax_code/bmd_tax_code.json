@@ -1,0 +1,69 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:tax_code",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tax_code",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "tax_code",
+   "fieldtype": "Data",
+   "label": "BMD Tax Code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "set_only_once": 1,
+   "description": "Numeric BMD tax code with 1 to 4 digits. The code is also the record ID."
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Description of the BMD tax treatment. Search this text when selecting a code in Tax Mappings."
+  }
+ ],
+ "links": [],
+ "module": "BMD Export",
+ "name": "BMD Tax Code",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "BMD Export User"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "role": "BMD Export Manager"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "import": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "role": "System Manager"
+  }
+ ],
+ "search_fields": "tax_code,description",
+ "title_field": "tax_code",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "ASC",
+ "states": []
+}

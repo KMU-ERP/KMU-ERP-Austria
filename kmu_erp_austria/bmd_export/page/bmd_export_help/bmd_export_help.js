@@ -19,6 +19,10 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 		["overview", __("Overview")],
 		["setup", __("Initial Setup")],
 		["mappings", __("Mappings")],
+		["mapping-accounts", __("Account Mappings")],
+		["mapping-parties", __("Party Mappings")],
+		["mapping-taxes", __("Tax Mappings")],
+		["mapping-dimensions", __("Dimension Mappings")],
 		["filenames", __("Attachment Filenames")],
 		["export", __("Run Export")],
 		["bmd-import", __("Import into BMD")],
@@ -54,7 +58,7 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 						<li>
 							<h3>${__("Collect the target BMD data")}</h3>
 							<p>${__("Ask the accountant or BMD administrator for the chart of accounts for this company, the customer and supplier account numbers, and the confirmed tax treatment for every case used on your invoices. Also confirm the NTCS CSV format, AR/ER booking symbols and any required cost-center, project, branch or OSS values.")}</p>
-							<p>${__("Account numbers and tax codes depend on the target BMD accounting setup. All names and account or dimension numbers in the examples below are fictitious; replace them with your company's confirmed values. No example supplies a universal BMD tax code.")}</p>
+							<p>${__("The mapping examples use ERPNext account names from the supplied Austrian standard chart. BMD target accounts, person accounts and dimensions are illustrative; use the values agreed for your company. Tax codes depend on your BMD setup.")}</p>
 						</li>
 						<li>
 							<h3>${__("Create the company settings")}</h3>
@@ -71,7 +75,8 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 										<tr><td>${__("Require Purchase Invoice Attachment")} / ${__("Require Sales Invoice Attachment")}</td><td>${__("Purchase attachments are required by default; sales attachments are optional by default. Enable the sales requirement if every outgoing invoice must have a document in BMD.")}</td></tr>
 										<tr><td>${__("Generate Sales Invoice PDF if Missing")} / ${__("Sales Invoice Print Format")}</td><td>${__("PDF generation is disabled by default. Enable it if a Sales Invoice without an attachment should use its print view, and select the agreed print format. Test that the PDF can be generated.")}</td></tr>
 										<tr><td>${__("Allowed Extensions")} / ${__("Allowed MIME Types")} / ${__("Maximum File Size (MB)")}</td><td><code>pdf,jpg,jpeg,png</code>; <code>application/pdf,image/jpeg,image/png</code>; ${__("25 MB per file. The file content must match its extension.")}</td></tr>
-										<tr><td>${__("Document Filename Template")}</td><td><code>{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}</code><br>${__("Keep the default for the first export, or test your naming template using Test Attachment Filename after saving.")}</td></tr>
+										<tr><td>${__("Sales Invoice Document Filename Template")}</td><td><code>{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}</code></td></tr>
+										<tr><td>${__("Purchase Invoice Document Filename Template")}</td><td><code>ER-{{ bill_no or voucher_name }}-{{ party_name }}_{{ attachment_no }}</code><br>${__("Leave empty to use the Sales Invoice template.")}</td></tr>
 										<tr><td>${__("Maximum Satzart 0 Rows")} / ${__("Artifact Retention (Days)")}</td><td>${__("20,000 booking rows and 365 days by default. Use a shorter export period if the booking-row limit is exceeded.")}</td></tr>
 									</tbody>
 								</table>
@@ -108,61 +113,18 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 				</section>
 				<section id="mappings" class="frappe-card">
 					<h2>${__("Mappings")}</h2>
-					<p>${__("Every exported target value must be resolved unambiguously for the Company and posting date. Missing or equally ranked mappings block the preview.")}</p>
-					<p>${__("In every mapping, select the same Company and enable Active. Valid From and Valid To refer to the invoice posting date and include both boundary dates. Leave them empty for unlimited validity. For a change at year-end, end the old mapping on 31.12.2026 and start the new one on 01.01.2027.")}</p>
-					<p>${__("Start with Priority 0. Account and tax mappings with more populated matching conditions take precedence; among mappings with the same specificity, the higher Priority wins. Party and dimension mappings use Priority to resolve competing matches. Avoid overlaps with the same rank. Sales and Purchase do not automatically outrank Both in tax mappings.")}</p>
-					<p>${__("Use Automatically Map Accounts in BMD Accounts or Account Mappings to create mappings for matching account numbers in this Company. Existing mappings are preserved. Leading zeros are ignored only when the match is unique; missing or ambiguous matches are listed for manual mapping.")}</p>
-					<ol start="5">
-						<li>
-							<h3>${__("Map income and expense accounts")}</h3>
-							<p>${__("Create an Account Mapping for each income account used on Sales Invoice items and each expense account used on Purchase Invoice items. Select the ERPNext Account and the active imported BMD Account belonging to the same Company. This BMD account becomes the contra account; it is not the customer or supplier account.")}</p>
-							<p>${__("Fictitious example: Company = Demo GmbH; ERPNext Account = Sales - DEMO; BMD Account = the imported account 4000. For Purchase Invoice items, map Purchases - DEMO to the imported account 5000.")}</p>
-							<p>${__("Leave Country, Tax Category and Item Group empty for a general account mapping. Fill a condition only when a different target account is required for that case; every populated condition must match. Country is taken from the customer or supplier address linked to the invoice.")}</p>
-							<button class="btn btn-default" data-route="List/BMD Account Mapping">${__("Account Mappings")}</button>
-						</li>
-						<li>
-							<h3>${__("Map customers and suppliers")}</h3>
-							<p>${__("Create a Party Mapping for every customer or supplier in the export period. Set Party Type to Customer or Supplier, select the exact ERPNext Party, and enter the confirmed BMD Person Account. The number must contain 1 to 10 digits and must exist or be accepted in the target BMD accounting setup; this mapping does not create the account in BMD.")}</p>
-							<p>${__("Fictitious examples: Company = Demo GmbH; Party Type = Customer; Party = Demo Customer; BMD Person Account = 200001. For Demo Supplier, use Party Type = Supplier and BMD Person Account = 300001.")}</p>
-							<button class="btn btn-default" data-route="List/BMD Party Mapping">${__("Party Mappings")}</button>
-						</li>
-						<li>
-							<h3>${__("Configure the confirmed tax cases")}</h3>
-							<p>${__("Create a Tax Mapping for each transaction direction, tax rate and tax treatment used in the invoices. Select Sales for output tax and Purchase for input tax unless the same treatment has explicitly been confirmed for Both. Tax Rate is matched to the ERPNext item tax detail; use ERPNext Tax Account, Tax Category, Country or Country Group to distinguish cases with the same rate.")}</p>
-							<p>${__("Country Group accepts Domestic, EU or Third Country as matching values. Country requires a matching address on the invoice. Enter the accountant-confirmed BMD Tax Code, which must contain 1 to 4 characters when Use as BMD Tax Component is enabled. Branch and OSS fields stay empty unless required for that tax case.")}</p>
-							<div class="bmd-help-table-wrapper">
-								<table class="table table-bordered bmd-help-table">
-									<thead><tr><th>${__("Confirmed tax case")}</th><th>${__("Mapping fields to check")}</th></tr></thead>
-									<tbody>
-										<tr><td>${__("Ordinary domestic sale with 20% VAT")}</td><td>${__("Sales; Tax Rate 20; the matching output-tax account; ERP Item Tax Detail; Standard Output Tax; Use as BMD Tax Component enabled; Tax Included in BMD Amount enabled. Use the confirmed output-tax code.")}</td></tr>
-										<tr><td>${__("Ordinary domestic purchase with deductible 20% input tax")}</td><td>${__("Purchase; Tax Rate 20; the matching input-tax account; ERP Item Tax Detail; Standard Input Tax; Use as BMD Tax Component enabled; Tax Included in BMD Amount enabled; Input Tax Deductible enabled. Use the confirmed input-tax code.")}</td></tr>
-										<tr><td>${__("Confirmed tax-free case with 0% tax")}</td><td>${__("Sales or Purchase as appropriate; Tax Rate 0; Tax Amount Source Zero; BMD Tax Sign Rule Zero; Use as BMD Tax Component enabled. If the invoice has no tax row, leave ERPNext Tax Account empty in this mapping. Enter the confirmed code for this specific exemption. A 0% rate alone does not distinguish exemptions, exports or intra-community transactions.")}</td></tr>
-									</tbody>
-								</table>
-							</div>
-							<p>${__("For the examples above, the company and ERPNext tax-account names are your actual records, not the fictitious account numbers from the chart example. Check the suggested fields with the accountant before use. Reduced rates need their own matching tax mappings. Reverse charge, intra-community acquisition, non-deductible tax and OSS require individually confirmed component, amount, sign and gross-amount rules.")}</p>
-							<p>${__("ERP Item Tax Detail uses ERPNext's calculated tax for each invoice item. Net Amount x Rate calculates tax from the item net amount and should be used only when that treatment has been agreed. Zero exports no tax amount. Tax Included in BMD Amount controls whether the component adds to the exported gross amount; Input Tax Deductible documents the treatment and does not calculate a deduction.")}</p>
-							<p>${__("For reverse charge or intra-community acquisition, select Output-side Tax when the output-side tax component is the component to export to BMD. Disable Tax Included in BMD Amount for components that do not increase the invoice balance. Confirm the selected export component and BMD tax code with the accountant.")}</p>
-							<p>${__("If an invoice item has several ERPNext tax components, each component needs a matching Tax Mapping, but exactly one must have Use as BMD Tax Component enabled. Distinguish the components with ERPNext Tax Account. This checkbox is in BMD Tax Mapping; there is no additional ERPNext field to create. Keep the invoice's tax rows and per-item tax details consistent with the confirmed treatment.")}</p>
-							<button class="btn btn-default" data-route="List/BMD Tax Mapping">${__("Tax Mappings")}</button>
-						</li>
-						<li>
-							<h3>${__("Map populated accounting dimensions")}</h3>
-							<p>${__("Check the invoice items for Cost Center, Project and enabled custom Accounting Dimensions. Every populated source value needs a valid Dimension Mapping, including an automatically assigned ERPNext cost center. If no dimensions are populated, no dimension mapping is needed. The Default BMD Cost Center does not bypass a missing source mapping.")}</p>
-							<p>${__("Fictitious example: Company = Demo GmbH; Source Type = Cost Center; ERPNext Value = Main - DEMO; BMD Target Field = kost; BMD Value = 100. ERPNext Value must be the exact stored source value, not just its display label.")}</p>
-							<p>${__("For Project, select Source Type Project and enter the exact project ID. For Accounting Dimension, also enter its ERPNext fieldname in Accounting Dimension Field, for example business_unit. Select the BMD Target Field agreed with the accountant: kost, kotraeger, koabteilung, kodimension or kogeschaeftsbereich. Two source dimensions must not produce conflicting values for the same BMD target field.")}</p>
-							<button class="btn btn-default" data-route="List/BMD Dimension Mapping">${__("Dimension Mappings")}</button>
-						</li>
-					</ol>
+					${frappe.bmd_mapping_help.render()}
 				</section>
 				<section id="filenames" class="frappe-card">
 					<h2>${__("Attachment Filenames")}</h2>
-					<p>${__("The Jinja template in BMD Export Settings is applied to every exported attachment. Only the package copy is renamed; the original ERPNext File remains unchanged.")}</p>
+					<p>${__("BMD Export Settings provides separate filename templates for Sales Invoice and Purchase Invoice attachments. Generated sales PDFs use the Sales Invoice template. An empty Purchase Invoice template uses the Sales Invoice template. The original file extension is appended automatically; only the export copy is renamed.")}</p>
 					<pre><code>{{ invoice_number }}-{{ party_name }}</code></pre>
 					<p>${__("Example: test.pdf becomes AR-2026-0042-ExampleCustomer.pdf. The verified source extension is appended automatically.")}</p>
+					<pre><code>ER-{{ bill_no or voucher_name }}-{{ party_name }}_{{ attachment_no }}</code></pre>
+					<p>${__("Purchase example: ER-2026-0042-ExampleSupplier_1.pdf. bill_no uses the supplier invoice number; if empty, voucher_name uses the ERPNext invoice name.")}</p>
 					<p>${__("Use these technical variable names unchanged in the filename template.")}</p>
 					<p><b>${__("Available variables")}:</b> company, voucher_type, voucher_type_code, voucher_name, invoice_number, external_invoice_number, bill_no, posting_date_yyyymmdd, party, party_name, return_against, attachment_no, original_stem, extension.</p>
-					<p>${__("Use Test Attachment Filename in the settings form to preview the final name.")}</p>
+					<p>${__("Use Test Sales Invoice Filename or Test Purchase Invoice Filename in the settings form to preview the corresponding template. Save changes and refresh the export preview afterwards.")}</p>
 				</section>
 				<section id="export" class="frappe-card">
 					<h2>${__("Run Export")}</h2>
@@ -179,7 +141,7 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 						<li>
 							<h3>${__("Run the Missing Mappings report")}</h3>
 							<p>${__("Select Company, From Date and To Date in Missing Mappings. Leave Voucher Type empty to check both invoice types, or select one. Open the invoice links in the results, correct missing or ambiguous mappings and run the report again until the relevant invoices have no reported errors.")}</p>
-							<p>${__("The report checks mapping and booking-amount issues, including already exported invoices. It can show only the first detected error per invoice; after correcting it, run the report again to reveal further errors. It does not check attachments or perform the full export validation. An empty report can also mean that no invoices matched the filters, so check the selection. The export preview is still required.")}</p>
+							<p>${__("This report checks mappings, attachments and invoice accounting, including previously exported invoices. After correcting the issues, refresh the export preview. Further amount checks require valid mappings; CSV field checks run during file generation.")}</p>
 							<button class="btn btn-default" data-route="query-report/BMD Missing Mappings">${__("Missing Mappings")}</button>
 						</li>
 						<li>
@@ -240,6 +202,11 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 				content.find(`#${id}`)[0].scrollIntoView({ behavior: "smooth", block: "start" });
 				history.replaceState(null, "", `#${id}`);
 			});
+	});
+
+	content.on("click", ".bmd-mapping-shortcuts a", function (event) {
+		event.preventDefault();
+		content.find(`.bmd-help-nav-link[href="${$(this).attr("href")}"]`).trigger("click");
 	});
 
 	content.on("click", "[data-route]", function () {

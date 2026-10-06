@@ -10,15 +10,94 @@
  "is_hidden": 0,
  "label": "BMD Export",
  "links": [
-  {"hidden": 0, "is_query_report": 0, "label": "BMD Configuration", "link_count": 8, "type": "Card Break"},
-  {"hidden": 0, "is_query_report": 0, "label": "Export Settings", "link_count": 0, "link_to": "BMD Export Settings", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "Export Profiles", "link_count": 0, "link_to": "BMD Export Profile", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "BMD Accounts", "link_count": 0, "link_to": "BMD Account", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "Account Mappings", "link_count": 0, "link_to": "BMD Account Mapping", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "Party Mappings", "link_count": 0, "link_to": "BMD Party Mapping", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "Tax Mappings", "link_count": 0, "link_to": "BMD Tax Mapping", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 0, "label": "Dimension Mappings", "link_count": 0, "link_to": "BMD Dimension Mapping", "link_type": "DocType", "type": "Link"},
-  {"hidden": 0, "is_query_report": 1, "label": "Missing Mappings", "link_count": 0, "link_to": "BMD Missing Mappings", "link_type": "Report", "type": "Link"}
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "BMD Configuration",
+   "link_count": 9,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Export Settings",
+   "link_count": 0,
+   "link_to": "BMD Export Settings",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Export Profiles",
+   "link_count": 0,
+   "link_to": "BMD Export Profile",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "BMD Accounts",
+   "link_count": 0,
+   "link_to": "BMD Account",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Account Mappings",
+   "link_count": 0,
+   "link_to": "BMD Account Mapping",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Party Mappings",
+   "link_count": 0,
+   "link_to": "BMD Party Mapping",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "BMD Tax Codes",
+   "link_count": 0,
+   "link_to": "BMD Tax Code",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Tax Mappings",
+   "link_count": 0,
+   "link_to": "BMD Tax Mapping",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Dimension Mappings",
+   "link_count": 0,
+   "link_to": "BMD Dimension Mapping",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Missing Mappings",
+   "link_count": 0,
+   "link_to": "BMD Missing Mappings",
+   "link_type": "Report",
+   "type": "Link"
+  }
  ],
  "module": "BMD Export",
  "name": "BMD Export",
@@ -27,15 +106,39 @@
  "public": 1,
  "quick_lists": [],
  "roles": [
-  {"role": "BMD Export User"},
-  {"role": "BMD Export Manager"},
-  {"role": "System Manager"}
+  {
+   "role": "BMD Export User"
+  },
+  {
+   "role": "BMD Export Manager"
+  },
+  {
+   "role": "System Manager"
+  }
  ],
  "sequence_id": 30.0,
  "shortcuts": [
-  {"color": "Blue", "doc_view": "", "label": "BMD Export Assistant", "link_to": "bmd-export-assistant", "type": "Page"},
-  {"color": "Grey", "doc_view": "List", "label": "BMD Export Batches", "link_to": "BMD Export Batch", "type": "DocType"},
-  {"color": "Green", "doc_view": "", "label": "BMD Export Help", "link_to": "bmd-export-help", "type": "Page"}
+  {
+   "color": "Blue",
+   "doc_view": "",
+   "label": "BMD Export Assistant",
+   "link_to": "bmd-export-assistant",
+   "type": "Page"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "BMD Export Batches",
+   "link_to": "BMD Export Batch",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "",
+   "label": "BMD Export Help",
+   "link_to": "bmd-export-help",
+   "type": "Page"
+  }
  ],
  "title": "BMD Export",
  "type": "Workspace"

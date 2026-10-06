@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import mimetypes
 from pathlib import PurePath
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe import _
+from frappe.core.doctype.file.utils import find_file_by_url
+from frappe.utils import get_url
+from frappe.utils.pdf import get_pdf
 
 from kmu_erp_austria.bmd_export.services.models import AttachmentPayload, NormalizedInvoice
 from kmu_erp_austria.bmd_export.services.naming import (
@@ -65,18 +71,77 @@ def _source_attachments(invoice: NormalizedInvoice):
 	return [frappe.get_doc("File", row.name) for row in rows]
 
 
+def _inline_private_print_images(html: str) -> str:
+	# Embed before Frappe extracts the repeating header/footer. Background jobs
+	# have no browser session with which to download a private letterhead logo.
+	soup = BeautifulSoup(html, "html.parser")
+	site_url = urlsplit(get_url())
+	images = {}
+	for image in soup.find_all("img", src=True):
+		source = image["src"]
+		url = urlsplit(source)
+		if url.scheme and url.scheme not in {"http", "https"}:
+			continue
+		if url.netloc and url.netloc != site_url.netloc:
+			continue
+		path = unquote(url.path)
+		mime_type = mimetypes.guess_type(path)[0]
+		if not path.startswith("/private/files/") or not mime_type or not mime_type.startswith("image/"):
+			continue
+		if source not in images:
+			file_id = parse_qs(url.query).get("fid", [None])[0]
+			file = find_file_by_url(path, name=file_id)
+			try:
+				if not file:
+					raise ValueError("Image is missing or inaccessible")
+				content = _as_bytes(file.get_content(encodings=[]))
+				if not content:
+					raise ValueError("Image is empty")
+			except Exception as exc:
+				raise DocumentValidationError(
+					"PDF_IMAGE_UNAVAILABLE",
+					_(
+						"The print image {0} is missing, unreadable or not accessible. "
+						"Check the image in the letterhead or print format and the export user's file permissions."
+					).format(path),
+					{"image": path},
+				) from exc
+			images[source] = f"data:{mime_type};base64,{base64.b64encode(content).decode('ascii')}"
+		image["src"] = images[source]
+	return str(soup)
+
+
+def _print_pdf(invoice: NormalizedInvoice, print_format: str | None) -> bytes:
+	html = frappe.get_print(invoice.doctype, invoice.name, print_format=print_format)
+	html = _inline_private_print_images(html)
+	# Preserve the PDF generator and extension hooks used by frappe.get_print.
+	generator = frappe.local.form_dict.get("pdf_generator") or "wkhtmltopdf"
+	if generator != "wkhtmltopdf":
+		for hook in frappe.get_hooks("pdf_generator"):
+			pdf = frappe.call(
+				hook, print_format=print_format, html=html, options={}, output=None, pdf_generator=generator
+			)
+			if pdf:
+				return pdf
+	for hook in frappe.get_hooks("on_print_pdf"):
+		frappe.call(hook, doctype=invoice.doctype, name=invoice.name, print_format=print_format)
+	return get_pdf(html)
+
+
 def _generated_pdf(invoice: NormalizedInvoice, settings) -> tuple[str, bytes, str]:
+	print_format = (
+		settings.sales_invoice_print_format or frappe.get_meta(invoice.doctype).default_print_format or "Standard"
+	)
 	try:
-		content = frappe.get_print(
-			invoice.doctype,
-			invoice.name,
-			print_format=settings.sales_invoice_print_format or None,
-			as_pdf=True,
-		)
+		content = _print_pdf(invoice, print_format)
+	except DocumentValidationError as exc:
+		exc.context["print_format"] = print_format
+		raise
 	except Exception as exc:
 		raise DocumentValidationError(
 			"PDF_GENERATION_FAILED",
 			_("Unable to generate the Sales Invoice PDF: {0}").format(exc),
+			{"print_format": print_format},
 		) from exc
 	return f"{invoice.name}.pdf", _as_bytes(content), "Generated Sales Invoice PDF"
 
@@ -153,6 +218,11 @@ def collect_attachments(
 	allowed_extensions = settings.normalized_extensions
 	allowed_mime_types = settings.normalized_mime_types
 	max_size = int(settings.max_file_size_mb) * 1024 * 1024
+	filename_template = settings.document_filename_template
+	if invoice.doctype == "Purchase Invoice":
+		purchase_template = getattr(settings, "purchase_document_filename_template", None)
+		if purchase_template and purchase_template.strip():
+			filename_template = purchase_template
 	result: list[AttachmentPayload] = []
 	for attachment_no, (original_filename, content, source_file) in enumerate(sources, start=1):
 		if not content:
@@ -186,7 +256,7 @@ def collect_attachments(
 				),
 			)
 		stem = render_filename_stem(
-			settings.document_filename_template,
+			filename_template,
 			_context(invoice, settings, original_filename, attachment_no, extension),
 		)
 		active_delimiter = "\t" if delimiter == "\\t" else delimiter

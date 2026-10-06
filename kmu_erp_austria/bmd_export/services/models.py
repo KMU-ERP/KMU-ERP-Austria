@@ -31,6 +31,8 @@ class NormalizedItem:
 	description: str
 	taxes: tuple[NormalizedTax, ...]
 	accounting_dimensions: tuple[tuple[str, str], ...] = ()
+	item_tax_template: str | None = None
+	unmatched_tax_accounts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

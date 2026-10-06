@@ -1,0 +1,306 @@
+[
+  {
+    "tax_code": "1",
+    "description": "Umsatzsteuer"
+  },
+  {
+    "tax_code": "2",
+    "description": "Vorsteuer"
+  },
+  {
+    "tax_code": "3",
+    "description": "VSt §12/3 iVm Abs. 4 und 5"
+  },
+  {
+    "tax_code": "4",
+    "description": "VSt f. igL neuer Fahrzeuge gem. Art. 2"
+  },
+  {
+    "tax_code": "5",
+    "description": "Ausfuhrlieferungen"
+  },
+  {
+    "tax_code": "6",
+    "description": "Umsätze Dreiecksgeschäfte"
+  },
+  {
+    "tax_code": "7",
+    "description": "ig Lieferung"
+  },
+  {
+    "tax_code": "8",
+    "description": "Aufw. ig Erwerb o. VSt-Abzug"
+  },
+  {
+    "tax_code": "9",
+    "description": "Aufw. ig Erwerb m. VSt-Abzug"
+  },
+  {
+    "tax_code": "10",
+    "description": "Erwerbe gem. Art. 3/8"
+  },
+  {
+    "tax_code": "11",
+    "description": "Erwerbe gem. Art. 3/8, Art. 25/2"
+  },
+  {
+    "tax_code": "12",
+    "description": "Eigenverbrauch"
+  },
+  {
+    "tax_code": "13",
+    "description": "Lohnveredelung §6/1 Z 1 iVm §8"
+  },
+  {
+    "tax_code": "14",
+    "description": "Personenbeförderung §6/1 Z 2-6 sowie §23/5"
+  },
+  {
+    "tax_code": "15",
+    "description": "Grundstücksumsätze §6/1 Z 9"
+  },
+  {
+    "tax_code": "16",
+    "description": "Kleinunternehmer §6/1 Z 27"
+  },
+  {
+    "tax_code": "17",
+    "description": "Übrige Umsätze o. VSt-Abzug §6/1 Z_"
+  },
+  {
+    "tax_code": "18",
+    "description": "Aufw. §19/1 Reverse Charge o. VSt-Abzug"
+  },
+  {
+    "tax_code": "19",
+    "description": "Aufw. §19/1 Reverse Charge m. VSt-Abzug"
+  },
+  {
+    "tax_code": "20",
+    "description": "Umsätze grenzüb.DL §6 Ausfuhr (nicht ZM-pflichtig)"
+  },
+  {
+    "tax_code": "21",
+    "description": "Umsätze §19/1b"
+  },
+  {
+    "tax_code": "22",
+    "description": "Aufw. §19/1b o. VSt-Abzug"
+  },
+  {
+    "tax_code": "23",
+    "description": "Aufw. §19/1b m. VSt-Abzug"
+  },
+  {
+    "tax_code": "24",
+    "description": "Umsätze §19/1c"
+  },
+  {
+    "tax_code": "25",
+    "description": "Aufw. §19/1c o. VSt-Abzug"
+  },
+  {
+    "tax_code": "26",
+    "description": "Aufw. §19/1c m. VSt-Abzug"
+  },
+  {
+    "tax_code": "27",
+    "description": "Umsätze §19/1a Bauleistungen"
+  },
+  {
+    "tax_code": "28",
+    "description": "Aufw. §19/1a Bauleistungen o. VSt-Abzug"
+  },
+  {
+    "tax_code": "29",
+    "description": "Aufw. §19/1a Bauleistungen m. VSt-Abzug"
+  },
+  {
+    "tax_code": "30",
+    "description": "Zusatzsteuer f. pausch. Landwirte"
+  },
+  {
+    "tax_code": "31",
+    "description": "Umsätze Art. 6/1 Z 4 sofern Lief. neuer Fzg.m.UID"
+  },
+  {
+    "tax_code": "32",
+    "description": "Umsätze Art. 6/1 Z 5 sofern Lief. neuer Fzg.o.UID"
+  },
+  {
+    "tax_code": "34",
+    "description": "Einfuhrumsatzsteuer §12/1 Z 2 lit. a"
+  },
+  {
+    "tax_code": "35",
+    "description": "EUST lt. Abgabenkonto (U31)"
+  },
+  {
+    "tax_code": "36",
+    "description": "EUST gesch. §12/1 Z 2 lit. b"
+  },
+  {
+    "tax_code": "37",
+    "description": "VSt Berichtigung §12/10 u. 11"
+  },
+  {
+    "tax_code": "40",
+    "description": "VSt Berichtigung §16"
+  },
+  {
+    "tax_code": "41",
+    "description": "VSt teilabzugsfähig"
+  },
+  {
+    "tax_code": "42",
+    "description": "VSt nicht abzugsfähig"
+  },
+  {
+    "tax_code": "43",
+    "description": "Steuerschuld gem. §11/12 und 14, §16/2"
+  },
+  {
+    "tax_code": "44",
+    "description": "VSt in KZ 066 §19/1 betreffend KFZ"
+  },
+  {
+    "tax_code": "45",
+    "description": "VSt in KZ 066 §19/1 betreffend Gebäude"
+  },
+  {
+    "tax_code": "46",
+    "description": "VSt in KZ 066 §19/1c betreffend KFZ"
+  },
+  {
+    "tax_code": "47",
+    "description": "VSt in KZ 066 §19/1c betreffend Gebäude"
+  },
+  {
+    "tax_code": "48",
+    "description": "VSt in KZ 066 sonst.Leist. betreffend KFZ"
+  },
+  {
+    "tax_code": "49",
+    "description": "VSt in KZ 066 sonst.Leist. betreffend Gebäude"
+  },
+  {
+    "tax_code": "50",
+    "description": "VSt in KZ 066 §19/1e betreffend KFZ"
+  },
+  {
+    "tax_code": "51",
+    "description": "VSt in KZ 066 §19/1e betreffend Gebäude"
+  },
+  {
+    "tax_code": "57",
+    "description": "Umsätze §19/1d Schrott"
+  },
+  {
+    "tax_code": "58",
+    "description": "Aufw. §19/1d Schrott o. VSt-Abzug"
+  },
+  {
+    "tax_code": "59",
+    "description": "Aufw. §19/1d Schrott m. VSt-Abzug"
+  },
+  {
+    "tax_code": "60",
+    "description": "VSt in KZ 060 betreffend KFZ"
+  },
+  {
+    "tax_code": "61",
+    "description": "VSt in KZ 061 betreffend Gebäude"
+  },
+  {
+    "tax_code": "62",
+    "description": "VSt in KZ 065 igE betreffend KFZ"
+  },
+  {
+    "tax_code": "63",
+    "description": "VSt in KZ 065 igE betreffend Gebäude"
+  },
+  {
+    "tax_code": "64",
+    "description": "NICHT STEUERBARE Umsätze §19/1"
+  },
+  {
+    "tax_code": "65",
+    "description": "Eigenverbrauch Ausfuhrlieferungen"
+  },
+  {
+    "tax_code": "66",
+    "description": "Eigenverbrauch Lohnveredelung"
+  },
+  {
+    "tax_code": "67",
+    "description": "Eigenverbrauch Personenbeförderung"
+  },
+  {
+    "tax_code": "68",
+    "description": "Eigenverbrauch Umsätze Art. 6/1 Zeile 4"
+  },
+  {
+    "tax_code": "69",
+    "description": "Eigenverbrauch Umsätze Art. 6/1 Zeile 5"
+  },
+  {
+    "tax_code": "70",
+    "description": "Eigenverbrauch Grundstücksumsätze"
+  },
+  {
+    "tax_code": "71",
+    "description": "Eigenverbrauch Kleinunternehmer"
+  },
+  {
+    "tax_code": "72",
+    "description": "Eigenverbrauch übrige Umsätze"
+  },
+  {
+    "tax_code": "73",
+    "description": "Eigenverbrauch ig Lieferung"
+  },
+  {
+    "tax_code": "77",
+    "description": "Umsätze sonst. Leistungen EU (ZM-pflichtig)"
+  },
+  {
+    "tax_code": "78",
+    "description": "Aufw. sonst. Leistungen EU o. VSt-Abzug"
+  },
+  {
+    "tax_code": "79",
+    "description": "Aufw. sonst. Leistungen EU m. VSt-Abzug"
+  },
+  {
+    "tax_code": "80",
+    "description": "Aufwand nicht steuerbar"
+  },
+  {
+    "tax_code": "81",
+    "description": "Umsatz nicht steuerbar"
+  },
+  {
+    "tax_code": "82",
+    "description": "Umsätze DL nicht steuerbar (nicht ZM-pflichtig)"
+  },
+  {
+    "tax_code": "87",
+    "description": "Umsätze §19/1e"
+  },
+  {
+    "tax_code": "88",
+    "description": "Aufw. §19/1e o. VSt-Abzug"
+  },
+  {
+    "tax_code": "89",
+    "description": "Aufw. §19/1e m. VSt-Abzug"
+  },
+  {
+    "tax_code": "90",
+    "description": "Umsätze §19/1 zweiter Satz"
+  },
+  {
+    "tax_code": "99",
+    "description": "Umbuchungen nicht steuerbar"
+  }
+]

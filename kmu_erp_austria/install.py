@@ -6,7 +6,7 @@ import frappe
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from kmu_erp_austria.setup.account_plan import import_account_plan_for_companies, register_account_plan_in_wizard
 from kmu_erp_austria.setup.payment_terms import import_payment_terms
-from kmu_erp_austria.setup.tax_templates import import_tax_templates
+from kmu_erp_austria.setup.tax_templates import ensure_item_tax_templates, import_tax_templates
 from kmu_erp_austria.setup.letter_head import import_letter_head
 from kmu_erp_austria.setup.item_group_defaults import import_item_group_defaults
 from kmu_erp_austria.setup.company_address import create_company_address
@@ -108,3 +108,5 @@ def after_migrate():
 		return
 
 	app_setup()
+	for company in frappe.get_all("Company", pluck="name"):
+		ensure_item_tax_templates(company)

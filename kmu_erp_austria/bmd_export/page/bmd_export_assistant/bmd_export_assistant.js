@@ -62,7 +62,21 @@ frappe.pages["bmd-export-assistant"].on_page_load = function (wrapper) {
 				freeze: true,
 				freeze_message: __("Validating BMD export..."),
 			});
-			frappe.set_route("Form", "BMD Export Batch", response.message.batch);
+			await frappe.set_route("Form", "BMD Export Batch", response.message.batch);
+			if (response.message.status === "Invalid") {
+				frappe.msgprint({
+					title: __("Export blocked"),
+					indicator: "red",
+					message: __(
+						"The export is blocked by validation errors. Resolve the errors shown at the top of the batch, then select Refresh Preview."
+					),
+				});
+			} else if (response.message.status === "Ready") {
+				frappe.show_alert({
+					message: __("Preview is ready. Select Generate Export to create the CSV and ZIP files."),
+					indicator: "green",
+				});
+			}
 		} finally {
 			button.prop("disabled", false);
 		}

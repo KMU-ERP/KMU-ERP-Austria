@@ -6,10 +6,11 @@
  "engine": "InnoDB",
  "field_order": [
   "general_section", "company", "enabled", "bmd_company_number", "export_profile", "csv_filename",
+  "party_numbering_section", "customer_account_start", "customer_account_end", "customer_account_counter", "supplier_numbering_column", "supplier_account_start", "supplier_account_end", "supplier_account_counter",
   "invoice_section", "include_booking_date", "purchase_belegnr_source", "use_kore_allocation_rows",
   "include_exchange_rate", "default_cost_center", "default_branch", "document_section", "require_sales_attachment",
   "require_purchase_attachment", "allowed_extensions", "allowed_mime_types", "max_file_size_mb",
-  "generate_sales_invoice_pdf", "sales_invoice_print_format", "document_filename_template",
+  "generate_sales_invoice_pdf", "sales_invoice_print_format", "document_filename_template", "purchase_document_filename_template",
   "limits_section", "max_booking_rows", "retention_days"
  ],
  "fields": [
@@ -19,6 +20,14 @@
   {"description": "Optional company identifier expected by the target BMD tenant.", "fieldname": "bmd_company_number", "fieldtype": "Data", "label": "BMD Company Number"},
   {"description": "Controls the exported columns, encoding and number formats.", "fieldname": "export_profile", "fieldtype": "Link", "label": "Export Profile", "options": "BMD Export Profile", "reqd": 1},
   {"default": "buchungen.csv", "description": "Plain filename used for the booking CSV inside the export package.", "fieldname": "csv_filename", "fieldtype": "Data", "label": "CSV Filename", "reqd": 1},
+  {"description": "Fixed company-wide ranges for automatic customer and supplier account allocation. The next account uses the first free number after the counter. Counters can be reset manually; existing mapped numbers are always skipped.", "fieldname": "party_numbering_section", "fieldtype": "Section Break", "label": "Customer and Supplier Account Numbering"},
+  {"default": "200000", "description": "First account number reserved for new customer accounts.", "fieldname": "customer_account_start", "fieldtype": "Data", "label": "Customer Account Range Start", "reqd": 1},
+  {"default": "299999", "description": "Last account number reserved for new customer accounts.", "fieldname": "customer_account_end", "fieldtype": "Data", "label": "Customer Account Range End", "reqd": 1},
+  {"default": "199999", "description": "Starting point for the next customer account number. You may reset it manually, including below existing special accounts. The next allocation skips occupied numbers. Minimum: range start minus one.", "fieldname": "customer_account_counter", "fieldtype": "Data", "label": "Current Customer Account Counter", "reqd": 1},
+  {"fieldname": "supplier_numbering_column", "fieldtype": "Column Break"},
+  {"default": "300000", "description": "First account number reserved for new supplier accounts.", "fieldname": "supplier_account_start", "fieldtype": "Data", "label": "Supplier Account Range Start", "reqd": 1},
+  {"default": "399999", "description": "Last account number reserved for new supplier accounts.", "fieldname": "supplier_account_end", "fieldtype": "Data", "label": "Supplier Account Range End", "reqd": 1},
+  {"default": "299999", "description": "Starting point for the next supplier account number. You may reset it manually, including below existing special accounts. The next allocation skips occupied numbers. Minimum: range start minus one.", "fieldname": "supplier_account_counter", "fieldtype": "Data", "label": "Current Supplier Account Counter", "reqd": 1},
   {"description": "Controls how ERPNext invoices are represented in BMD booking rows.", "fieldname": "invoice_section", "fieldtype": "Section Break", "label": "Invoice Rules"},
   {"default": "1", "description": "Writes the invoice posting date to the BMD booking-date field.", "fieldname": "include_booking_date", "fieldtype": "Check", "label": "Include Booking Date"},
   {"default": "ERPNext Name", "description": "Selects whether the ERPNext document name or supplier invoice number becomes the BMD voucher number.", "fieldname": "purchase_belegnr_source", "fieldtype": "Select", "label": "Purchase Invoice BMD Voucher Number", "options": "ERPNext Name\nSupplier Invoice Number", "reqd": 1},
@@ -34,7 +43,8 @@
   {"default": "25", "description": "Maximum permitted size of one exported attachment.", "fieldname": "max_file_size_mb", "fieldtype": "Int", "label": "Maximum File Size (MB)", "reqd": 1},
   {"default": "0", "description": "Creates a PDF from the Sales Invoice print view when no attachment exists.", "fieldname": "generate_sales_invoice_pdf", "fieldtype": "Check", "label": "Generate Sales Invoice PDF if Missing"},
   {"depends_on": "eval:doc.generate_sales_invoice_pdf", "description": "Print Format used to create the fallback Sales Invoice PDF.", "fieldname": "sales_invoice_print_format", "fieldtype": "Link", "label": "Sales Invoice Print Format", "options": "Print Format"},
-  {"default": "{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}", "description": "Jinja template for the exported filename stem. The verified original extension is appended automatically. Applied to every new exported attachment; the original ERPNext filename remains unchanged.", "fieldname": "document_filename_template", "fieldtype": "Code", "label": "Document Filename Template", "options": "Jinja", "reqd": 1},
+  {"default": "{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}", "description": "Jinja template for Sales Invoice attachment filenames and generated PDFs. Used for Purchase Invoices when their separate template is empty. The original extension is appended automatically.", "fieldname": "document_filename_template", "fieldtype": "Code", "label": "Sales Invoice Document Filename Template", "options": "Jinja", "reqd": 1},
+  {"description": "Jinja template for Purchase Invoice attachment filenames. Leave empty to use the Sales Invoice template. Example: ER-{{ bill_no or voucher_name }}-{{ party_name }}_{{ attachment_no }}. The original extension is appended automatically.", "fieldname": "purchase_document_filename_template", "fieldtype": "Code", "label": "Purchase Invoice Document Filename Template", "options": "Jinja"},
   {"description": "Safety limits for export size and storage duration.", "fieldname": "limits_section", "fieldtype": "Section Break", "label": "Limits and Retention"},
   {"default": "20000", "description": "Maximum number of BMD booking rows allowed in one export batch.", "fieldname": "max_booking_rows", "fieldtype": "Int", "label": "Maximum Satzart 0 Rows", "reqd": 1},
   {"default": "365", "description": "Number of days generated CSV and ZIP artifacts are retained before cleanup.", "fieldname": "retention_days", "fieldtype": "Int", "label": "Artifact Retention (Days)", "reqd": 1}

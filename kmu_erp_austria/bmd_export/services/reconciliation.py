@@ -41,7 +41,16 @@ def reconcile_gl(invoice: NormalizedInvoice) -> None:
 			"account": invoice.control_account,
 			"is_cancelled": 0,
 		},
-		fields=["debit", "credit"],
+		fields=[
+			"debit",
+			"credit",
+			"against",
+			"party_type",
+			"party",
+			"against_voucher",
+			"against_voucher_type",
+		],
+		limit_page_length=0,
 	)
 	if not rows:
 		raise TransformError(
@@ -50,9 +59,37 @@ def reconcile_gl(invoice: NormalizedInvoice) -> None:
 				_(invoice.doctype), invoice.name
 			),
 		)
-	actual = money(
-		sum((Decimal(str(row.debit or 0)) - Decimal(str(row.credit or 0)) for row in rows), ZERO)
-	)
+	if invoice.doctype == "Purchase Invoice":
+		source = frappe.get_doc(invoice.doctype, invoice.name)
+		if source.is_paid and source.cash_bank_account and source.paid_amount:
+			# ERPNext appends the invoice's own payment after merging the invoice
+			# entries, and persists it separately (merge_entries=False). Match its
+			# actual metadata and amount before excluding it from invoice gross.
+			against_voucher = (
+				invoice.return_against
+				if invoice.is_return and invoice.return_against and not source.update_outstanding_for_self
+				else invoice.name
+			)
+			payment_rows = [
+				row
+				for row in rows
+				if row.against == source.cash_bank_account
+				and row.party_type == "Supplier"
+				and row.party == invoice.party
+				and row.against_voucher_type == invoice.doctype
+				and row.against_voucher == against_voucher
+			]
+			actual_payment = _gl_amount(payment_rows)
+			expected_payment = money(Decimal(str(source.base_paid_amount or 0)))
+			if not payment_rows or actual_payment != expected_payment:
+				raise TransformError(
+					"GL_RECONCILIATION_FAILED",
+					_("Integrated payment GL amount {0} does not match invoice payment amount {1}.").format(
+						actual_payment, expected_payment
+					),
+				)
+			rows = [row for row in rows if row not in payment_rows]
+	actual = _gl_amount(rows)
 	expected = money(abs(invoice.base_grand_total) * invoice.amount_sign)
 	if actual != expected:
 		raise TransformError(
@@ -61,3 +98,9 @@ def reconcile_gl(invoice: NormalizedInvoice) -> None:
 				actual, expected
 			),
 		)
+
+
+def _gl_amount(rows) -> Decimal:
+	return money(
+		sum((Decimal(str(row.debit or 0)) - Decimal(str(row.credit or 0)) for row in rows), ZERO)
+	)

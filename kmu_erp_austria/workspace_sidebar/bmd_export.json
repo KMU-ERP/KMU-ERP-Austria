@@ -79,6 +79,14 @@
   {
    "child": 1,
    "icon": "percentage",
+   "label": "BMD Tax Codes",
+   "link_to": "BMD Tax Code",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "icon": "percentage",
    "label": "Tax Mappings",
    "link_to": "BMD Tax Mapping",
    "link_type": "DocType",

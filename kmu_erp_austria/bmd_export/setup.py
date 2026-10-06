@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import frappe
+from frappe import _
 
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_COLUMNS
 
@@ -9,11 +13,28 @@ ROLES = ("BMD Export User", "BMD Export Manager")
 STANDARD_PROFILE = "BMD NTCS Standard"
 
 
+def ensure_bmd_tax_codes() -> None:
+	"""Seed the catalogue and preserve existing mapping IDs and edited descriptions."""
+	from kmu_erp_austria.bmd_export.doctype.bmd_tax_code.bmd_tax_code import validate_tax_code
+
+	path = Path(frappe.get_app_path("kmu_erp_austria", "data", "bmd_tax_codes.json"))
+	codes = {row["tax_code"]: row["description"] for row in json.loads(path.read_text())}
+	# Backfill valid nonstandard codes before the new Link field is used.
+	for value in frappe.get_all("BMD Tax Mapping", pluck="bmd_tax_code"):
+		if value:
+			code = validate_tax_code(value)
+			codes.setdefault(code, _("Previously used BMD tax code"))
+	for code, description in codes.items():
+		if not frappe.db.exists("BMD Tax Code", code):
+			frappe.get_doc({"doctype": "BMD Tax Code", "tax_code": code, "description": description}).insert(ignore_permissions=True)
+
+
 def ensure_bmd_export_defaults() -> None:
 	"""Create app-owned defaults without overwriting user configuration."""
 	for role_name in ROLES:
 		if not frappe.db.exists("Role", role_name):
 			frappe.get_doc({"doctype": "Role", "role_name": role_name, "desk_access": 1}).insert()
+	ensure_bmd_tax_codes()
 
 	if not frappe.db.exists("BMD Export Profile", STANDARD_PROFILE):
 		profile = frappe.get_doc(

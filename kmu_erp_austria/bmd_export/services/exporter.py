@@ -5,11 +5,19 @@ from frappe import _
 
 from kmu_erp_austria.bmd_export.services.documents import collect_attachments
 from kmu_erp_austria.bmd_export.services.fingerprint import clean_doc, make_fingerprint
-from kmu_erp_austria.bmd_export.services.mapping import MappingResolver
+from kmu_erp_austria.bmd_export.services.mapping import MappingResolutionError, MappingResolver
+from kmu_erp_austria.bmd_export.services.mapping_checks import (
+	InvoiceValidationErrors,
+	collect_mapping_errors,
+)
 from kmu_erp_austria.bmd_export.services.models import InvoiceExport, ZERO
 from kmu_erp_austria.bmd_export.services.normalization import load_invoice
 from kmu_erp_austria.bmd_export.services.reconciliation import reconcile_gl, reconcile_invoice
-from kmu_erp_austria.bmd_export.services.transform import build_booking_lines, serialize_booking_lines
+from kmu_erp_austria.bmd_export.services.transform import (
+	TransformError,
+	build_booking_lines,
+	serialize_booking_lines,
+)
 
 
 MAPPING_DOCTYPES = (
@@ -34,6 +42,14 @@ def mapping_snapshot(names: set[str]) -> list[dict]:
 	return sorted(result, key=lambda row: (row["doctype"], row.get("name", "")))
 
 
+def _validation_issue(exc: Exception) -> dict:
+	return {
+		"code": getattr(exc, "code", exc.__class__.__name__),
+		"message": str(exc),
+		"context": getattr(exc, "context", {}),
+	}
+
+
 def export_invoice(
 	doctype: str,
 	name: str,
@@ -46,18 +62,32 @@ def export_invoice(
 	invoice = load_invoice(doctype, name, check_permissions=check_permissions)
 	if invoice.company != settings.company:
 		raise ValueError(_("{0} {1} belongs to another company.").format(_(doctype), name))
+	errors = collect_mapping_errors(invoice)
 	resolver = MappingResolver(invoice.company, invoice.posting_date)
-	lines = build_booking_lines(invoice, settings, resolver)
-	reconcile_invoice(invoice, lines)
-	reconcile_gl(invoice)
+	lines = []
+	if not errors:
+		try:
+			lines = build_booking_lines(invoice, settings, resolver)
+			reconcile_invoice(invoice, lines)
+		except (MappingResolutionError, TransformError) as exc:
+			errors.append(_validation_issue(exc))
+	try:
+		reconcile_gl(invoice)
+	except TransformError as exc:
+		errors.append(_validation_issue(exc))
 	working_document_names = set(used_document_names)
-	attachments = collect_attachments(
-		invoice,
-		settings,
-		profile.encoding,
-		profile.delimiter,
-		working_document_names,
-	)
+	try:
+		attachments = collect_attachments(
+			invoice,
+			settings,
+			profile.encoding,
+			profile.delimiter,
+			working_document_names,
+		)
+	except ValueError as exc:
+		errors.append(_validation_issue(exc))
+	if errors:
+		raise InvoiceValidationErrors(errors)
 	rows = serialize_booking_lines(lines, [attachment.export_name for attachment in attachments])
 	mappings = mapping_snapshot(resolver.used)
 	documents = [

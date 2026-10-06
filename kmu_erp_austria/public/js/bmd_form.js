@@ -8,6 +8,7 @@ const bmd_form_doctypes = [
 	"BMD Export Settings",
 	"BMD Party Mapping",
 	"BMD Tax Mapping",
+	"BMD Tax Code",
 ];
 
 function apply_bmd_form_style(frm) {
@@ -60,6 +61,10 @@ bmd_form_doctypes.forEach((doctype) => {
 		},
 		refresh(frm) {
 			apply_bmd_form_style(frm);
+			frappe.bmd_mapping_help?.attach(frm);
+			if (doctype === "BMD Tax Mapping") {
+				frm.add_custom_button(__("Manage BMD Tax Codes"), () => frappe.set_route("List", "BMD Tax Code"));
+			}
 		},
 	});
 });

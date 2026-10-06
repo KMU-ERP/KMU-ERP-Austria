@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 import frappe
 from frappe import _
@@ -25,6 +26,56 @@ def _address_country(address_name: str | None) -> str | None:
 	return frappe.db.get_value("Address", address_name, "country")
 
 
+def _applicable_item_taxes(
+	taxes: list[NormalizedTax], tax_rows: dict, account_rates: dict | None = None
+) -> tuple[NormalizedTax, ...]:
+	# ERPNext's multi-rate templates disable unused accounts with a zero rate.
+	# Keep nonzero rates even when rounding produces a zero amount, and keep
+	# both sides of reverse charge even when their amounts cancel out.
+	active = tuple(tax for tax in taxes if tax.rate != 0 or tax.amount != 0)
+	if active:
+		return active
+	# A genuinely tax-free item still needs its zero-rate mapping. Prefer
+	# actual zero-rate rows over disabled 10/13/20% rows in the same template.
+	# Multi-rate invoice templates can set every row's nominal rate to zero;
+	# the Account's configured rate still distinguishes the real zero-rate account.
+	zero_rate_rows = tuple(
+		tax for tax in taxes
+		if decimal_value(tax_rows[tax.tax_row].rate) == 0
+		and decimal_value((account_rates or {}).get(tax.account)) == 0
+	)
+	return zero_rate_rows or tuple(taxes)
+
+
+def _unmatched_item_tax_accounts(row, taxes: list[NormalizedTax], tax_rows: dict) -> tuple[str, ...]:
+	# Use the invoice's saved rate snapshot, not today's mutable Item Tax Template.
+	# A sales-only template on a purchase can otherwise look like a tax-free item.
+	if not row.get("item_tax_template") or not row.base_net_amount:
+		return ()
+	if any(tax.rate != 0 or tax.amount != 0 for tax in taxes):
+		return ()
+	try:
+		rates = json.loads(row.get("item_tax_rate") or "{}")
+	except (ValueError, TypeError):
+		return ()
+	if not isinstance(rates, dict):
+		return ()
+	invoice_accounts = {tax.account_head for tax in tax_rows.values()}
+	declared_accounts = set()
+	for account, rate in rates.items():
+		try:
+			if decimal_value(rate) != 0:
+				declared_accounts.add(account)
+		except InvalidOperation:
+			# ERPNext uses "N/A" for explicitly not applicable taxes. Respect
+			# that choice for invoice accounts rather than infer a template error.
+			if account in invoice_accounts:
+				return ()
+	if declared_accounts and not declared_accounts.intersection(invoice_accounts):
+		return tuple(sorted(declared_accounts))
+	return ()
+
+
 def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> NormalizedInvoice:
 	if doctype not in {"Sales Invoice", "Purchase Invoice"}:
 		raise ValueError(_("Unsupported voucher type {0}.").format(repr(doctype)))
@@ -45,6 +96,11 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		raise ValueError(_("{0} {1} has an invalid conversion rate.").format(_(doctype), name))
 
 	tax_rows = {row.name: row for row in doc.get("taxes") or []}
+	account_rates = {
+		row.account_head: frappe.get_cached_value("Account", row.account_head, "tax_rate")
+		for row in tax_rows.values()
+		if row.account_head
+	}
 	item_rows = {row.name for row in doc.items}
 	accounting_dimension_fields = frappe.get_all(
 		"Accounting Dimension", filters={"disabled": 0}, pluck="fieldname"
@@ -70,6 +126,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 
 	items = []
 	for row in doc.items:
+		item_taxes = taxes_by_item.get(row.name, [])
 		account = row.income_account if is_sales else row.expense_account
 		if not account:
 			raise ValueError(
@@ -89,12 +146,14 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 				cost_center=row.cost_center,
 				project=row.project,
 				description=(row.description or row.item_name or row.item_code or doc.name).strip(),
-				taxes=tuple(taxes_by_item.get(row.name, [])),
+				taxes=_applicable_item_taxes(item_taxes, tax_rows, account_rates),
 				accounting_dimensions=tuple(
 					(fieldname, row.get(fieldname))
 					for fieldname in accounting_dimension_fields
 					if row.get(fieldname)
 				),
+				item_tax_template=row.get("item_tax_template"),
+				unmatched_tax_accounts=_unmatched_item_tax_accounts(row, item_taxes, tax_rows),
 			)
 		)
 

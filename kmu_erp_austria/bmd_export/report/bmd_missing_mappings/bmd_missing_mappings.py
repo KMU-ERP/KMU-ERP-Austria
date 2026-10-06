@@ -7,10 +7,9 @@ from frappe import _
 from frappe.utils import add_months, getdate, nowdate
 
 from kmu_erp_austria.bmd_export.security import require_company, require_export_role
-from kmu_erp_austria.bmd_export.services.mapping import MappingResolutionError, MappingResolver
-from kmu_erp_austria.bmd_export.services.normalization import load_invoice
+from kmu_erp_austria.bmd_export.services.exporter import export_invoice
+from kmu_erp_austria.bmd_export.services.mapping_checks import InvoiceValidationErrors
 from kmu_erp_austria.bmd_export.services.selection import select_invoices
-from kmu_erp_austria.bmd_export.services.transform import TransformError, build_booking_lines
 
 
 def execute(filters=None):
@@ -20,9 +19,11 @@ def execute(filters=None):
 	from_date = getdate(filters.from_date or add_months(nowdate(), -1))
 	to_date = getdate(filters.to_date or nowdate())
 	settings = frappe.get_doc("BMD Export Settings", filters.company)
+	profile = frappe.get_doc("BMD Export Profile", settings.export_profile)
 	include_sales = filters.voucher_type in {None, "", "Sales Invoice"}
 	include_purchase = filters.voucher_type in {None, "", "Purchase Invoice"}
 	rows = []
+	used_names = {settings.csv_filename.casefold()}
 	for doctype, name in select_invoices(
 		filters.company,
 		from_date,
@@ -32,21 +33,30 @@ def execute(filters=None):
 		allow_reexport=True,
 	):
 		try:
-			invoice = load_invoice(doctype, name)
-			resolver = MappingResolver(invoice.company, invoice.posting_date)
-			build_booking_lines(invoice, settings, resolver)
-		except (MappingResolutionError, TransformError) as exc:
-			rows.append(
+			export_invoice(doctype, name, settings, profile, used_names)
+		except ValueError as exc:
+			issues = exc.errors if isinstance(exc, InvoiceValidationErrors) else [
 				{
-					"voucher_type": doctype,
-					"voucher_name": name,
-					"posting_date": frappe.db.get_value(doctype, name, "posting_date"),
-					"error_code": exc.code,
+					"code": getattr(exc, "code", exc.__class__.__name__),
 					"message": str(exc),
-					"context": json.dumps(exc.context, ensure_ascii=False, default=str),
+					"context": getattr(exc, "context", {}),
 				}
-			)
-	return _columns(), rows
+			]
+			posting_date = frappe.db.get_value(doctype, name, "posting_date")
+			for issue in issues:
+				rows.append(
+					{
+						"voucher_type": doctype,
+						"voucher_name": name,
+						"posting_date": posting_date,
+						"error_code": issue["code"],
+						"message": issue["message"],
+						"context": json.dumps(issue.get("context", {}), ensure_ascii=False, default=str),
+					}
+				)
+	return _columns(), rows, _(
+		"This report checks mappings, attachments and invoice accounting, including previously exported invoices. After correcting the issues, refresh the export preview. Further amount checks require valid mappings; CSV field checks run during file generation."
+	)
 
 
 def _columns():

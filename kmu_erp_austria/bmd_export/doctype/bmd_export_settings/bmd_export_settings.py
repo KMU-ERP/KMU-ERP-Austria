@@ -8,6 +8,7 @@ from frappe.model.document import Document
 
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_DOCUMENT_FILENAME_TEMPLATE
 from kmu_erp_austria.bmd_export.services.naming import validate_filename_template
+from kmu_erp_austria.bmd_export.services.party_numbering import validate_party_numbering_settings
 
 
 class BMDExportSettings(Document):
@@ -20,6 +21,9 @@ class BMDExportSettings(Document):
 		if not self.document_filename_template:
 			self.document_filename_template = DEFAULT_DOCUMENT_FILENAME_TEMPLATE
 		validate_filename_template(self.document_filename_template)
+		purchase_template = self.get("purchase_document_filename_template")
+		if purchase_template and purchase_template.strip():
+			validate_filename_template(purchase_template)
 		self.csv_filename = (self.csv_filename or "buchungen.csv").strip()
 		if (
 			"/" in self.csv_filename
@@ -44,6 +48,7 @@ class BMDExportSettings(Document):
 			self.csv_filename.encode(profile.encoding)
 		except UnicodeEncodeError:
 			frappe.throw(_("CSV filename cannot be represented in the selected profile encoding."))
+		validate_party_numbering_settings(self)
 
 	@property
 	def normalized_extensions(self) -> set[str]:

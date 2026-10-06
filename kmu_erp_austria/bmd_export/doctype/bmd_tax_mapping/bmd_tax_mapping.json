@@ -16,7 +16,7 @@
   {"description": "Tax percentage matched with three-decimal precision.", "fieldname": "tax_rate", "fieldtype": "Float", "in_list_view": 1, "label": "Tax Rate", "precision": "3", "reqd": 1},
   {"description": "Optional ERPNext tax account condition from the item tax detail.", "fieldname": "erp_tax_account", "fieldtype": "Link", "label": "ERPNext Tax Account", "options": "Account"},
   {"description": "Values written to BMD when the matching rules select this tax mapping.", "fieldname": "bmd_section", "fieldtype": "Section Break", "label": "BMD Result"},
-  {"description": "BMD tax code written to the booking row; maximum four characters.", "fieldname": "bmd_tax_code", "fieldtype": "Data", "in_list_view": 1, "label": "BMD Tax Code"},
+  {"description": "Select a managed BMD tax code. Search by number or description; only the numeric code is written to the export.", "fieldname": "bmd_tax_code", "fieldtype": "Link", "options": "BMD Tax Code", "in_list_view": 1, "label": "BMD Tax Code"},
   {"default": "ERP Item Tax Detail", "description": "Determines whether tax comes from ERPNext, is calculated from net amount, or is zero.", "fieldname": "amount_source", "fieldtype": "Select", "label": "Tax Amount Source", "options": "ERP Item Tax Detail\nNet Amount x Rate\nZero", "reqd": 1},
   {"default": "Standard Input Tax", "description": "Controls the sign of the exported BMD tax amount.", "fieldname": "sign_rule", "fieldtype": "Select", "label": "BMD Tax Sign Rule", "options": "Standard Output Tax\nStandard Input Tax\nOutput-side Tax\nZero", "reqd": 1},
   {"default": "1", "description": "Exactly one matching tax component per invoice item must be marked for BMD export.", "fieldname": "export_tax", "fieldtype": "Check", "label": "Use as BMD Tax Component"},

@@ -1,6 +1,20 @@
 frappe.ui.form.on("BMD Export Batch", {
 	refresh(frm) {
 		frm.add_custom_button(__("BMD Export Help"), () => frappe.set_route("bmd-export-help"));
+		if (["Draft", "Invalid", "Ready", "Failed"].includes(frm.doc.status)) {
+			frm.add_custom_button(__("Check Required Setup"), () => {
+				const sales = Boolean(Number(frm.doc.include_sales_invoices));
+				const purchases = Boolean(Number(frm.doc.include_purchase_invoices));
+				frappe.route_options = {
+					company: frm.doc.company,
+					from_date: frm.doc.from_date,
+					to_date: frm.doc.to_date,
+					voucher_type:
+						sales !== purchases ? (sales ? "Sales Invoice" : "Purchase Invoice") : "",
+				};
+				frappe.set_route("query-report", "BMD Missing Mappings");
+			});
+		}
 		if (["Invalid", "Ready", "Failed"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Refresh Preview"), () =>
 				frappe.call({
@@ -35,9 +49,14 @@ frappe.ui.form.on("BMD Export Batch", {
 				})
 			);
 		}
-		if (frm.doc.status === "Completed") {
+		frm.dashboard.clear_headline();
+		if (["Invalid", "Failed"].includes(frm.doc.status)) {
+			frm.dashboard.set_headline(frappe.bmd_export.render_errors(frm.doc), "red", true);
+		} else if (frm.doc.status === "Completed") {
 			frm.dashboard.set_headline(
-				__("BMD import: unzip the transport package, then select only buchungen.csv in NTCS.")
+				__(
+					"BMD import: unzip the transport package, then select only buchungen.csv in NTCS."
+				)
 			);
 		}
 		frappe.realtime.off("bmd_export_progress");

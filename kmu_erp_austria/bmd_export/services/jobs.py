@@ -14,6 +14,7 @@ from kmu_erp_austria.bmd_export.services.exporter import (
 	settings_snapshot,
 )
 from kmu_erp_austria.bmd_export.services.fingerprint import canonical_json
+from kmu_erp_austria.bmd_export.services.mapping_checks import InvoiceValidationErrors
 from kmu_erp_austria.bmd_export.services.models import ZERO
 from kmu_erp_austria.bmd_export.services.package import build_zip, sha256
 from kmu_erp_austria.bmd_export.services.selection import select_invoices
@@ -25,6 +26,23 @@ def _error(exc: Exception) -> dict:
 		"message": str(exc),
 		"context": getattr(exc, "context", {}),
 	}
+
+
+def _validation_message(errors: list[dict]) -> str:
+	lines = []
+	for error in errors:
+		message = error["message"]
+		context = ", ".join(
+			_(str(value))
+			for value in (error.get("context") or {}).values()
+			if value is not None and value != ""
+		)
+		if context:
+			message = f"{message} ({context})"
+		if error.get("voucher_name"):
+			message = f"{error['voucher_name']}: {message}"
+		lines.append(message)
+	return "\n".join(lines)
 
 
 def _settings(company: str):
@@ -142,8 +160,11 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 				}
 			)
 		except Exception as exc:
-			error = {"voucher_type": doctype, "voucher_name": name, **_error(exc)}
-			errors.append(error)
+			issues = exc.errors if isinstance(exc, InvoiceValidationErrors) else [_error(exc)]
+			invoice_errors = [
+				{"voucher_type": doctype, "voucher_name": name, **issue} for issue in issues
+			]
+			errors.extend(invoice_errors)
 			posting_date = frappe.db.get_value(doctype, name, "posting_date")
 			_insert_item(
 				{
@@ -153,7 +174,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 					"voucher_name": name,
 					"posting_date": posting_date,
 					"status": "Invalid",
-					"errors_json": canonical_json([error]),
+					"errors_json": canonical_json(invoice_errors),
 					"warnings_json": "[]",
 				}
 			)
@@ -191,7 +212,9 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 	batch.purchase_total = sum(
 		(abs(export.gross_total) for export in exports if export.invoice.doctype == "Purchase Invoice"), ZERO
 	)
-	batch.transition("Invalid" if errors else "Ready", progress=100)
+	batch.transition(
+		"Invalid" if errors else "Ready", progress=100, error_message=_validation_message(errors)
+	)
 	frappe.db.commit()
 	return {"batch": batch.name, "status": batch.status, "errors": errors, "voucher_count": len(vouchers)}
 
@@ -224,7 +247,15 @@ def _current_exports(batch, settings, profile):
 	used_names: set[str] = {settings.csv_filename.casefold()}
 	result = []
 	for index, item in enumerate(items, start=1):
-		export = export_invoice(item.voucher_type, item.voucher_name, settings, profile, used_names)
+		try:
+			export = export_invoice(item.voucher_type, item.voucher_name, settings, profile, used_names)
+		except InvoiceValidationErrors as exc:
+			raise InvoiceValidationErrors(
+				[
+					{**issue, "voucher_type": item.voucher_type, "voucher_name": item.voucher_name}
+					for issue in exc.errors
+				]
+			) from exc
 		if export.fingerprint != item.fingerprint:
 			raise ValueError(
 				_("Preview fingerprint changed for {0} {1}; validate again.").format(
@@ -281,7 +312,10 @@ def generate_batch(batch_name: str) -> None:
 		try:
 			batch = frappe.get_doc("BMD Export Batch", batch_name)
 			if batch.status == "Generating":
-				batch.transition("Failed", error_message=str(exc), validation_log=canonical_json([_error(exc)]))
+				errors = exc.errors if isinstance(exc, InvoiceValidationErrors) else [_error(exc)]
+				batch.transition(
+					"Failed", error_message=_validation_message(errors), validation_log=canonical_json(errors)
+				)
 				_notify_status(batch)
 				frappe.db.commit()
 		except Exception:
