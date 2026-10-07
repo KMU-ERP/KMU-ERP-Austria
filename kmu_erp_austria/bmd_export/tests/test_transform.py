@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import unittest
 from dataclasses import replace
 from datetime import date
@@ -7,6 +9,8 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from kmu_erp_austria.bmd_export.services.constants import DEFAULT_COLUMNS
+from kmu_erp_austria.bmd_export.services.csv_renderer import render_csv
 from kmu_erp_austria.bmd_export.services.models import NormalizedInvoice, NormalizedItem, NormalizedTax
 from kmu_erp_austria.bmd_export.services.transform import TransformError, build_booking_lines, serialize_booking_lines
 
@@ -134,6 +138,102 @@ class TestBMDTransform(unittest.TestCase):
 		)[0]
 		self.assertEqual(credit.values["betrag"], Decimal("100.00"))
 		self.assertEqual(credit.values["steuer"], Decimal("20.00"))
+
+	def test_sales_and_purchase_csv_keep_small_tax_amounts_numeric_and_dates_in_date_columns(self):
+		profile = SimpleNamespace(
+			columns=[SimpleNamespace(field_name=name) for name in DEFAULT_COLUMNS],
+			delimiter=";", line_ending="CRLF", date_format="%d.%m.%Y",
+			decimal_separator=",", encoding="utf-8-sig",
+		)
+		for doctype, is_return, amount_prefix, tax_prefix, sign_rule, tax_code in (
+			("Purchase Invoice", False, "-", "", "Standard Input Tax", "2"),
+			("Purchase Invoice", True, "", "-", "Standard Input Tax", "2"),
+			("Sales Invoice", False, "", "-", "Standard Output Tax", "1"),
+			("Sales Invoice", True, "-", "", "Standard Output Tax", "1"),
+		):
+			for net, tax, gross in (("19.90", "3.98", "23.88"), ("59.80", "11.96", "71.76")):
+				with self.subTest(doctype=doctype, tax=tax, is_return=is_return):
+					original = invoice(doctype, is_return=is_return)
+					item = replace(
+						original.items[0], net_amount=Decimal(net), base_net_amount=Decimal(net),
+						taxes=(replace(original.items[0].taxes[0], amount=Decimal(tax), taxable_amount=Decimal(net)),),
+					)
+					normalized = replace(
+						original, items=(item,), base_net_total=Decimal(net),
+						base_grand_total=Decimal(gross), grand_total=Decimal(gross),
+						posting_date=date(2026, 10, 5), belegdatum=date(2026, 9, 29),
+					)
+					lines = build_booking_lines(
+						normalized, settings(include_booking_date=1),
+						Resolver(self.mapping(sign_rule, bmd_tax_code=tax_code)),
+					)
+					content = render_csv(serialize_booking_lines(lines, ["ER.pdf"]), profile)
+					row = next(csv.DictReader(io.StringIO(content.decode("utf-8-sig")), delimiter=";"))
+					self.assertEqual(row["steuer"], tax_prefix + tax.replace(".", ","))
+					self.assertEqual(row["betrag"], amount_prefix + gross.replace(".", ","))
+					self.assertEqual(row["buchdatum"], "05.10.2026")
+					self.assertEqual(row["belegdatum"], "29.09.2026")
+					self.assertEqual(row["steuercode"], tax_code)
+					self.assertEqual(row["dokument"], "ER.pdf")
+					self.assertNotIn(None, row)
+
+	def test_foreign_sales_and_purchases_render_exchange_tax_and_kore_with_decimal_comma(self):
+		profile = SimpleNamespace(
+			columns=[SimpleNamespace(field_name=name) for name in DEFAULT_COLUMNS],
+			delimiter=";", line_ending="CRLF", date_format="%d.%m.%Y",
+			decimal_separator=",", encoding="utf-8-sig", money_precision=2,
+			tax_rate_precision=3, exchange_rate_precision=8, quantity_precision=6,
+		)
+		for doctype, is_return, amount_prefix, tax_prefix, sign_rule, tax_code, bookcode, symbol in (
+			("Purchase Invoice", False, "-", "", "Standard Input Tax", "2", "2", "ER"),
+			("Purchase Invoice", True, "", "-", "Standard Input Tax", "2", "2", "EG"),
+			("Sales Invoice", False, "", "-", "Standard Output Tax", "1", "1", "AR"),
+			("Sales Invoice", True, "-", "", "Standard Output Tax", "1", "1", "GU"),
+		):
+			with self.subTest(doctype=doctype, is_return=is_return):
+				original = invoice(doctype, is_return=is_return, currency="CHF")
+				item = replace(
+					original.items[0], base_net_amount=Decimal("123.4567891"),
+					taxes=(replace(original.items[0].taxes[0], amount=Decimal("24.69135782")),),
+				)
+				normalized = replace(
+					original, items=(item,), conversion_rate=Decimal("1.234567891"),
+					base_net_total=Decimal("123.4567891"), base_grand_total=Decimal("148.14814692"),
+				)
+				resolver = Resolver(self.mapping(sign_rule, bmd_tax_code=tax_code))
+				resolver.dimensions = Mock(return_value={"kost": "0010"})
+				lines = build_booking_lines(
+					normalized, settings(include_exchange_rate=1, include_booking_date=1, use_kore_allocation_rows=1),
+					resolver,
+				)
+				rows = serialize_booking_lines(lines, ["one.pdf", "two.pdf"])
+				content = render_csv(rows, profile)
+				parsed = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig")), delimiter=";"))
+				self.assertEqual([row["satzart"] for row in parsed], ["0", "5", "5", "1"])
+				booking, first_document, second_document, kore = parsed
+				self.assertEqual(booking["betrag"], amount_prefix + "148,15")
+				self.assertEqual(booking["steuer"], tax_prefix + "24,69")
+				self.assertEqual(booking["fwbetrag"], amount_prefix + "120,00")
+				self.assertEqual(booking["fwsteuer"], tax_prefix + "20,00")
+				self.assertEqual(booking["prozent"], "20,000")
+				self.assertEqual(booking["fwkurs"], "1,23456789")
+				self.assertEqual(booking["buchcode"], bookcode)
+				self.assertEqual(booking["buchsymbol"], symbol)
+				self.assertEqual(booking["steuercode"], tax_code)
+				self.assertEqual(booking["waehrung"], "CHF")
+				self.assertEqual(kore["kobetrag"], amount_prefix + "123,46")
+				self.assertEqual(kore["kost"], "0010")
+				self.assertEqual(first_document["dokument"], "one.pdf")
+				self.assertEqual(second_document["dokument"], "two.pdf")
+				for row in parsed:
+					self.assertNotIn(None, row)
+					self.assertEqual(row["komenge"], "")
+					for column in ("betrag", "steuer", "fwbetrag", "fwsteuer", "prozent", "fwkurs", "kobetrag"):
+						if row[column]:
+							self.assertNotIn(".", row[column])
+				for row in parsed[1:]:
+					self.assertEqual(row["belegdatum"], "")
+					self.assertEqual(row["buchdatum"], "")
 
 	def test_stock_purchase_uses_confirmed_account_with_unchanged_tax_and_return_signs(self):
 		for is_return, gross, tax in ((False, "-120.00", "20.00"), (True, "120.00", "-20.00")):

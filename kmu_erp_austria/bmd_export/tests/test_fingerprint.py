@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
+from unittest.mock import Mock
 
+from kmu_erp_austria.bmd_export.services.exporter import settings_snapshot
 from kmu_erp_austria.bmd_export.services.fingerprint import make_fingerprint
 from kmu_erp_austria.bmd_export.tests.test_transform import invoice
 
@@ -74,6 +76,24 @@ class TestBMDAccountFingerprint(unittest.TestCase):
 	def test_identical_normalized_accounts_have_stable_fingerprint(self):
 		copy = replace(self.invoice, items=(replace(self.item),))
 		self.assertEqual(self.fingerprint(), self.fingerprint(copy))
+
+	def test_decimal_separator_update_invalidates_existing_preview(self):
+		settings = Mock()
+		settings.as_dict.return_value = {"company": self.invoice.company}
+		profile = Mock()
+		profile.as_dict.return_value = {
+			"name": "BMD NTCS Standard", "delimiter": ";", "decimal_separator": ".",
+		}
+		previous_snapshot = settings_snapshot(settings, profile)
+		previous_fingerprint = make_fingerprint(self.invoice, previous_snapshot, self.mappings, [])
+
+		profile.as_dict.return_value = {**profile.as_dict.return_value, "decimal_separator": ","}
+		current_snapshot = settings_snapshot(settings, profile)
+
+		self.assertNotEqual(
+			previous_fingerprint, make_fingerprint(self.invoice, current_snapshot, self.mappings, []),
+		)
+		self.assertEqual(previous_snapshot["profile"]["decimal_separator"], ".")
 
 
 if __name__ == "__main__":

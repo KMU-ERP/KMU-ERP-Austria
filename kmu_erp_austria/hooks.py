@@ -65,6 +65,7 @@ doctype_js = {
 	"BMD Export Batch Item": ["public/js/bmd_form.js", "public/js/bmd_account_preview.js"],
 	"BMD Export Profile": "public/js/bmd_form.js",
 	"BMD Export Settings": "public/js/bmd_form.js",
+	"BMD Module Settings": "public/js/bmd_form.js",
 	"BMD Party Mapping": ["public/js/bmd_form.js", "public/js/bmd_party_import.js"],
 	"BMD Tax Mapping": "public/js/bmd_form.js",
 	"BMD Tax Code": "public/js/bmd_form.js",
@@ -116,8 +117,14 @@ doctype_list_js = {
 # Installation
 # ------------
 
-after_install = "kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults"
-after_migrate = ["kmu_erp_austria.install.after_migrate"]
+after_install = [
+	"kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults",
+	"kmu_erp_austria.bmd_export.desktop.ensure_bmd_desktop_settings",
+]
+after_migrate = [
+	"kmu_erp_austria.install.after_migrate",
+	"kmu_erp_austria.bmd_export.desktop.ensure_bmd_desktop_settings",
+]
 
 # Uninstallation
 # ------------
@@ -164,6 +171,9 @@ after_migrate = ["kmu_erp_austria.install.after_migrate"]
 # Hook on document methods and events
 
 doc_events = {
+	"Desktop Layout": {
+		"before_save": "kmu_erp_austria.bmd_export.desktop.enforce_bmd_desktop_layout_visibility"
+	},
  	"Company": {
  		"on_update": "kmu_erp_austria.setup.letter_head.on_company_update"
  	}

@@ -1,0 +1,32 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["desktop_section", "show_bmd_export_on_desk"],
+ "fields": [
+  {
+   "fieldname": "desktop_section",
+   "fieldtype": "Section Break",
+   "label": "Desktop"
+  },
+  {
+   "default": "1",
+   "description": "Shows the BMD Export icon and its entry in the Desk selector for all users with the required roles. Export access and company settings remain available through search.",
+   "fieldname": "show_bmd_export_on_desk",
+   "fieldtype": "Check",
+   "label": "Show BMD Export on Desk"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "module": "BMD Export",
+ "name": "BMD Module Settings",
+ "permissions": [
+  {"read": 1, "role": "BMD Export User"},
+  {"read": 1, "role": "BMD Export Manager"},
+  {"read": 1, "write": 1, "role": "System Manager"}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

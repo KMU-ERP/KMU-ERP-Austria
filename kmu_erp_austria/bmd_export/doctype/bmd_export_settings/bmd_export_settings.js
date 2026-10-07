@@ -1,6 +1,9 @@
 frappe.ui.form.on("BMD Export Settings", {
 	refresh(frm) {
 		frm.add_custom_button(__("BMD Export Help"), () => frappe.set_route("bmd-export-help"));
+		frm.add_custom_button(__("BMD Module Settings"), () =>
+			frappe.set_route("Form", "BMD Module Settings")
+		);
 		frm.fields_dict.account_suggestion_ai_notice?.$wrapper.html(
 			`<p>${frappe.utils.escape_html(__("When enabled, the configured service receives the item description, relevant answers and a selection of permitted account names. Invoice attachments, supplier details and banking data are not sent. AI suggestions require your confirmation."))}</p>`
 		);

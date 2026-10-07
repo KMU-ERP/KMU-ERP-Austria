@@ -47,6 +47,14 @@
   },
   {
    "child": 1,
+   "icon": "monitor",
+   "label": "BMD Module Settings",
+   "link_to": "BMD Module Settings",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "child": 1,
    "icon": "file-cog",
    "label": "Export Profiles",
    "link_to": "BMD Export Profile",

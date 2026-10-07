@@ -11,6 +11,11 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 	page.add_menu_item(__("BMD Export Settings"), () =>
 		frappe.set_route("List", "BMD Export Settings")
 	);
+	if (frappe.user_roles.includes("System Manager")) {
+		page.add_menu_item(__("BMD Module Settings"), () =>
+			frappe.set_route("Form", "BMD Module Settings")
+		);
+	}
 	page.add_menu_item(__("Missing Mappings"), () =>
 		frappe.set_route("query-report", "BMD Missing Mappings")
 	);
@@ -40,6 +45,8 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 					<h2>${__("Overview")}</h2>
 					<p>${__("The BMD Export module creates a BMD-compatible buchungen.csv from submitted Sales and Purchase Invoices. A flat ZIP contains the CSV and all referenced documents.")}</p>
 					<div class="alert alert-info">${__("The ZIP is a transport package. Unzip it before importing and select only buchungen.csv in BMD NTCS.")}</div>
+					<p>${__("System Manager can show or hide BMD Export on the Desk for all users in BMD Module Settings. The setting remains available through search when the module is hidden. Reload the Desk after changes.")}</p>
+					<p>${__("The standard CSV profile uses a semicolon delimiter and a decimal comma, for example 3,98 for a tax amount. Create a new preview and export to use this format; completed files and custom profiles retain their original format.")}</p>
 				</section>
 				<section id="setup" class="frappe-card">
 					<h2>${__("Initial Setup")}</h2>
@@ -81,7 +88,7 @@ frappe.pages["bmd-export-help"].on_page_load = function (wrapper) {
 									</tbody>
 								</table>
 							</div>
-							<p>${__("BMD NTCS Standard uses a semicolon, UTF-8 with BOM, a decimal point and dates in DD.MM.YYYY format. Confirm that the NTCS import uses these settings. If another format is required, open Export Profiles and create a new profile with a unique Profile Name. Copy the format values and ordered Columns from BMD NTCS Standard into the new record, keep all required columns and text as the last column, enable Active and leave Standard Profile at its default disabled value. Save the new profile and select it in the company settings.")}</p>
+							<p>${__("BMD NTCS Standard uses a semicolon, UTF-8 with BOM, a decimal comma and dates in DD.MM.YYYY format. Confirm that the NTCS import uses these settings. If another format is required, open Export Profiles and create a new profile with a unique Profile Name. Copy the format values and ordered Columns from BMD NTCS Standard into the new record, keep all required columns and text as the last column, enable Active and leave Standard Profile at its default disabled value. Save the new profile and select it in the company settings.")}</p>
 							<div class="bmd-help-actions">
 								<button class="btn btn-default" data-route="List/BMD Export Settings">${__("Open Settings")}</button>
 								<button class="btn btn-default" data-route="List/BMD Export Profile">${__("Open Export Profiles")}</button>

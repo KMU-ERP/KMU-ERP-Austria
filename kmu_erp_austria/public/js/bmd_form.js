@@ -6,6 +6,7 @@ const bmd_form_doctypes = [
 	"BMD Export Batch Item",
 	"BMD Export Profile",
 	"BMD Export Settings",
+	"BMD Module Settings",
 	"BMD Party Mapping",
 	"BMD Tax Mapping",
 	"BMD Tax Code",
