@@ -89,6 +89,24 @@ def export_invoice(
 	if errors:
 		raise InvoiceValidationErrors(errors)
 	rows = serialize_booking_lines(lines, [attachment.export_name for attachment in attachments])
+	account_preview = [
+		{
+			"voucher_type": invoice.doctype,
+			"voucher_name": invoice.name,
+			"item_row": item.row_name,
+			"item_code": item.item_code,
+			"erpnext_account": item.account,
+			"bmd_source_account": item.mapping_account,
+			"bmd_account": resolver.account(
+				item.mapping_account,
+				country=invoice.country,
+				tax_category=invoice.tax_category,
+				item_group=item.item_group,
+			),
+			"source_reason": item.bmd_source_account_origin or "Invoice",
+		}
+		for item in invoice.items
+	]
 	mappings = mapping_snapshot(resolver.used)
 	documents = [
 		{
@@ -110,4 +128,5 @@ def export_invoice(
 		tax_total=sum((line.tax_amount for line in lines), ZERO),
 		gross_total=sum((line.gross_amount for line in lines), ZERO),
 		fingerprint=fingerprint,
+		account_preview=account_preview,
 	)

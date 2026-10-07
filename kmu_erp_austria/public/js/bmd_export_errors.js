@@ -55,6 +55,9 @@
 			party_type: __("Party Type"),
 			party: __("Party"),
 			erpnext_account: __("ERPNext Account"),
+			invoice_account: __("ERPNext Invoice Account"),
+			item_code: __("Item"),
+			account_source: __("Account Source"),
 			erp_tax_account: __("ERPNext Tax Account"),
 			rate: __("Tax Rate"),
 			tax_category: __("Tax Category"),
@@ -89,7 +92,9 @@
 					const label =
 						key === "party" && ["Customer", "Supplier"].includes(context.party_type)
 							? __(context.party_type)
-							: Object.hasOwn(context_labels, key)
+						: key === "erpnext_account" && context.invoice_account
+						? __("Export Mapping Account")
+						: Object.hasOwn(context_labels, key)
 							? context_labels[key]
 							: key;
 					const display_value =
@@ -144,6 +149,13 @@
 	}
 
 	function bmd_export_mapping_link(error) {
+		if (["STOCK_ITEM_ACCOUNT_REQUIRED", "INVALID_STOCK_ITEM_ACCOUNT"].includes(error.code)
+			&& error.context.item_code) {
+			return {
+				path: frappe.utils.get_form_link("Item", error.context.item_code),
+				label: "Review Item Account Default",
+			};
+		}
 		if (
 			![
 				"MISSING_MAPPING",

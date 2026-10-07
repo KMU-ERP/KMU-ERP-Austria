@@ -53,3 +53,10 @@ def ensure_bmd_export_defaults() -> None:
 		)
 		profile.flags.bmd_setup = True
 		profile.insert(ignore_permissions=True)
+
+	from kmu_erp_austria.bmd_export.services.account_suggestions import ensure_account_suggestion_rules
+	from kmu_erp_austria.bmd_export.services.account_suggestion_sources import ensure_account_suggestion_sources
+
+	ensure_account_suggestion_sources()
+	for company in frappe.get_all("Company", pluck="name"):
+		ensure_account_suggestion_rules(company)

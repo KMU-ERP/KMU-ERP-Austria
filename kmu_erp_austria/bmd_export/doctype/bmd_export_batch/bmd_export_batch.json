@@ -4,9 +4,9 @@
   "overview_section", "company", "status", "revision", "supersedes", "filters_section", "from_date", "to_date",
   "include_sales_invoices", "include_purchase_invoices", "audit_section", "requested_by", "requested_at",
   "started_at", "completed_at", "progress", "summary_section", "sales_total", "purchase_total",
-  "net_total", "tax_total", "gross_total", "booking_line_count", "document_line_count", "document_count",
+  "net_total", "tax_total", "gross_total", "booking_line_count", "document_line_count", "document_count", "account_preview",
   "artifacts_section", "csv_file", "zip_file", "csv_sha256", "zip_sha256", "snapshot_section",
-  "settings_snapshot_json", "mapping_snapshot_json", "validation_log", "error_message", "retention_log"
+  "settings_snapshot_json", "mapping_snapshot_json", "account_preview_json", "validation_log", "error_message", "retention_log"
  ],
  "fields": [
   {"description": "Current lifecycle, company and revision information for this immutable export run.", "fieldname": "overview_section", "fieldtype": "Section Break", "label": "Export Overview"},
@@ -34,6 +34,7 @@
   {"fieldname": "booking_line_count", "fieldtype": "Int", "label": "Booking Lines", "read_only": 1},
   {"fieldname": "document_line_count", "fieldtype": "Int", "label": "Document Lines", "read_only": 1},
   {"fieldname": "document_count", "fieldtype": "Int", "label": "Documents", "read_only": 1},
+  {"fieldname": "account_preview", "fieldtype": "HTML", "label": "Account Preview", "read_only": 1},
   {"description": "Private files generated after successful export completion.", "fieldname": "artifacts_section", "fieldtype": "Section Break", "label": "Artifacts"},
   {"description": "Generated BMD booking file without document attachments.", "fieldname": "csv_file", "fieldtype": "Attach", "label": "BMD CSV", "read_only": 1},
   {"description": "Flat transport package containing the CSV and all referenced documents.", "fieldname": "zip_file", "fieldtype": "Attach", "label": "Transport ZIP", "read_only": 1},
@@ -42,6 +43,7 @@
   {"description": "Technical evidence used to reproduce and audit this export result.", "fieldname": "snapshot_section", "fieldtype": "Section Break", "label": "Snapshots and Validation"},
   {"fieldname": "settings_snapshot_json", "fieldtype": "Code", "label": "Settings/Profile Snapshot", "options": "JSON", "read_only": 1},
   {"fieldname": "mapping_snapshot_json", "fieldtype": "Code", "label": "Mapping Snapshot", "options": "JSON", "read_only": 1},
+  {"description": "Saved invoice accounts, mapping sources and BMD target accounts from this preview.", "fieldname": "account_preview_json", "fieldtype": "Code", "label": "Account Preview Snapshot", "options": "JSON", "read_only": 1},
   {"fieldname": "validation_log", "fieldtype": "Code", "label": "Validation Log", "options": "JSON", "read_only": 1},
   {"fieldname": "error_message", "fieldtype": "Long Text", "label": "Error", "read_only": 1},
   {"fieldname": "retention_log", "fieldtype": "Code", "label": "Artifact Retention Log", "options": "JSON", "read_only": 1}

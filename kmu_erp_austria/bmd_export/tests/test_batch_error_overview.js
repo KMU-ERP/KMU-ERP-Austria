@@ -127,6 +127,37 @@ test("invoice names, error messages, codes and context cannot insert executable 
 	assert.match(html, /href="\/desk\/purchase-invoice\/%22%3E%3Cimg/);
 });
 
+test("stock export account errors link to the item default and distinguish the invoice account", () => {
+	for (const code of ["STOCK_ITEM_ACCOUNT_REQUIRED", "INVALID_STOCK_ITEM_ACCOUNT"]) {
+		const html = frappe.bmd_export.render_errors(blocked_doc({
+			validation_log: JSON.stringify([{
+				code, message: "Review the stock item account", voucher_type: "Purchase Invoice",
+				voucher_name: "ACC-PINV-00003", context: {
+					item_code: "Rapid Ringklammern F222", erpnext_account: "5000 - Purchases - KEA",
+					invoice_account: "3310 - Clearing - KEA", account_source: "Item Default",
+				},
+			}]),
+		}));
+		assert.match(html, /\/desk\/item\/Rapid%20Ringklammern%20F222/);
+		assert.match(html, /Review Item Account Default/);
+		assert.match(html, /ERPNext Invoice Account: 3310 - Clearing - KEA/);
+		assert.match(html, /Export Mapping Account: 5000 - Purchases - KEA/);
+		assert.doesNotMatch(html, /href="\/desk\/bmd-account-mapping"/);
+	}
+});
+
+test("missing BMD mappings of stock defaults link to mappings, retaining the item and invoice context", () => {
+	const html = frappe.bmd_export.render_errors(blocked_doc({ validation_log: JSON.stringify([{
+		code: "MISSING_MAPPING", message: "Missing account mapping", context: {
+			erpnext_account: "5000 - Purchases - KEA", invoice_account: "3310 - Clearing - KEA",
+			item_code: "Rapid Ringklammern F222", account_source: "Item Default",
+		},
+	}]) }));
+	assert.match(html, /href="\/desk\/bmd-account-mapping"/);
+	assert.match(html, /ERPNext Invoice Account: 3310 - Clearing - KEA/);
+	assert.match(html, /Export Mapping Account: 5000 - Purchases - KEA/);
+});
+
 test("malformed or empty logs retain a visible escaped failure explanation", () => {
 	for (const validation_log of [undefined, "", "[", "null", "{}", "[]"]) {
 		const html = frappe.bmd_export.render_errors(blocked_doc({

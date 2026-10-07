@@ -103,6 +103,7 @@ class TestBMDPreviewValidation(unittest.TestCase):
 			gross_total=Decimal("12"),
 			fingerprint="unchanged",
 			warnings=[],
+			account_preview=[],
 		)
 
 		result = jobs.validate_batch(self.batch.name)
@@ -146,6 +147,79 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		self.assertEqual(json.loads(self.batch.validation_log), result["errors"])
 		self.assertEqual(self.insert_item.call_count, 1)
 		self.assertEqual(json.loads(self.insert_item.call_args.args[0]["errors_json"]), result["errors"])
+
+	def successful_export(self, voucher_name, source_account, target_account, reason="Item Default"):
+		return SimpleNamespace(
+			invoice=SimpleNamespace(doctype="Purchase Invoice", posting_date=date(2026, 9, 15)),
+			rows=[{"satzart": 0, "gkonto": target_account}],
+			attachments=[],
+			used_mappings={f"MAP-{target_account}"},
+			net_total=Decimal("10"),
+			tax_total=Decimal("2"),
+			gross_total=Decimal("12"),
+			fingerprint=f"fingerprint-{voucher_name}",
+			warnings=[],
+			account_preview=[{
+				"voucher_type": "Purchase Invoice",
+				"voucher_name": voucher_name,
+				"item_row": f"ITEM-{voucher_name}",
+				"item_code": "RING-CLIPS" if reason == "Item Default" else "SERVICE",
+				"erpnext_account": "3310 - C" if reason == "Item Default" else source_account,
+				"bmd_source_account": source_account,
+				"bmd_account": target_account,
+				"source_reason": reason,
+			}],
+		)
+
+	def test_account_preview_is_preserved_per_invoice_and_aggregated_for_batch(self):
+		stock = self.successful_export("ACC-PINV-2026-00001", "5000 - C", "5000")
+		service = self.successful_export("ACC-PINV-2026-00002", "5700 - C", "5700", "Invoice")
+		self.export_invoice.side_effect = [stock, service]
+
+		result = jobs.validate_batch(self.batch.name)
+
+		self.assertEqual(result["status"], "Ready")
+		self.assertEqual(
+			json.loads(self.batch.account_preview_json), stock.account_preview + service.account_preview
+		)
+		self.assertEqual(
+			[json.loads(call.args[0]["account_preview_json"]) for call in self.insert_item.call_args_list],
+			[stock.account_preview, service.account_preview],
+		)
+		self.assertEqual(json.loads(self.batch.account_preview_json)[0]["erpnext_account"], "3310 - C")
+		self.assertEqual(json.loads(self.batch.account_preview_json)[0]["bmd_source_account"], "5000 - C")
+
+	def test_revalidation_removes_stale_preview_if_invoice_selection_fails(self):
+		self.batch.status = "Ready"
+		self.batch.account_preview_json = '[{"bmd_account":"obsolete"}]'
+		self.vouchers.side_effect = RuntimeError("Invoice selection failed.")
+
+		result = jobs.validate_batch(self.batch.name)
+
+		self.assertEqual(result["status"], "Invalid")
+		self.assertEqual(json.loads(self.batch.account_preview_json), [])
+		self.export_invoice.assert_not_called()
+		self.insert_item.assert_not_called()
+
+	def test_revalidation_keeps_only_current_successful_invoice_accounts(self):
+		self.batch.status = "Ready"
+		self.batch.account_preview_json = '[{"bmd_account":"obsolete"}]'
+		stock = self.successful_export("ACC-PINV-2026-00001", "5000 - C", "5000")
+		self.export_invoice.side_effect = [
+			stock,
+			InvoiceValidationErrors([{
+				"code": "MISSING_MAPPING", "message": "Missing account mapping.",
+				"context": {"erpnext_account": "5700 - C"},
+			}]),
+		]
+
+		result = jobs.validate_batch(self.batch.name)
+
+		self.assertEqual(result["status"], "Invalid")
+		self.assertEqual(json.loads(self.batch.account_preview_json), stock.account_preview)
+		self.assertEqual(self.insert_item.call_args_list[0].args[0]["status"], "Valid")
+		self.assertEqual(self.insert_item.call_args_list[1].args[0]["status"], "Invalid")
+		self.assertNotIn("account_preview_json", self.insert_item.call_args_list[1].args[0])
 
 
 class TestBMDGenerationErrors(unittest.TestCase):
@@ -255,6 +329,19 @@ class TestBMDGenerationErrors(unittest.TestCase):
 			json.loads(self.batch.validation_log),
 			[{"code": "RuntimeError", "message": "PDF engine unavailable.", "context": {}}],
 		)
+		self.db.rollback.assert_called_once()
+		self.db.commit.assert_called_once()
+		self.lock.release.assert_called_once()
+
+	def test_changed_stock_account_fingerprint_requires_fresh_preview(self):
+		self.export_invoice.return_value = SimpleNamespace(fingerprint="changed-item-default")
+
+		with self.assertRaisesRegex(ValueError, "Preview fingerprint changed.*validate again"):
+			jobs.generate_batch(self.batch.name)
+
+		self.assertEqual(self.batch.status, "Failed")
+		self.assertIn("validate again", self.batch.error_message)
+		self.save_file.assert_not_called()
 		self.db.rollback.assert_called_once()
 		self.db.commit.assert_called_once()
 		self.lock.release.assert_called_once()

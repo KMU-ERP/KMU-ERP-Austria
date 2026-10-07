@@ -2,8 +2,8 @@
  "actions": [], "autoname": "hash", "doctype": "DocType", "engine": "InnoDB",
  "field_order": [
   "invoice_section", "batch", "company", "voucher_type", "voucher_name", "posting_date", "status", "summary_section",
-  "booking_line_count", "document_line_count", "net_total", "tax_total", "gross_total", "fingerprint",
-  "document_hashes_json", "errors_json", "warnings_json"
+  "booking_line_count", "document_line_count", "net_total", "tax_total", "gross_total", "account_preview", "fingerprint",
+  "account_preview_json", "document_hashes_json", "errors_json", "warnings_json"
  ],
  "fields": [
   {"description": "Source invoice and validation state within its BMD export batch.", "fieldname": "invoice_section", "fieldtype": "Section Break", "label": "Invoice"},
@@ -19,7 +19,9 @@
   {"fieldname": "net_total", "fieldtype": "Currency", "label": "Net Total", "read_only": 1},
   {"fieldname": "tax_total", "fieldtype": "Currency", "label": "Tax Total", "read_only": 1},
   {"fieldname": "gross_total", "fieldtype": "Currency", "label": "Gross Total", "read_only": 1},
+  {"fieldname": "account_preview", "fieldtype": "HTML", "label": "Account Preview", "read_only": 1},
   {"fieldname": "fingerprint", "fieldtype": "Data", "label": "Fingerprint", "read_only": 1},
+  {"description": "Saved invoice accounts, mapping sources and BMD target accounts from this preview.", "fieldname": "account_preview_json", "fieldtype": "Code", "label": "Account Preview Snapshot", "options": "JSON", "read_only": 1},
   {"fieldname": "document_hashes_json", "fieldtype": "Code", "label": "Document Hashes", "options": "JSON", "read_only": 1},
   {"fieldname": "errors_json", "fieldtype": "Code", "label": "Errors", "options": "JSON", "read_only": 1},
   {"fieldname": "warnings_json", "fieldtype": "Code", "label": "Warnings", "options": "JSON", "read_only": 1}

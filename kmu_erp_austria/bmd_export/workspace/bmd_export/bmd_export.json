@@ -6,7 +6,7 @@
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "file-export",
+ "icon": "file-output",
  "is_hidden": 0,
  "label": "BMD Export",
  "links": [
@@ -14,7 +14,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "BMD Configuration",
-   "link_count": 9,
+   "link_count": 11,
    "type": "Card Break"
   },
   {
@@ -32,6 +32,24 @@
    "label": "Export Profiles",
    "link_count": 0,
    "link_to": "BMD Export Profile",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Account Suggestion Rules",
+   "link_count": 0,
+   "link_to": "Account Suggestion Rule",
+   "link_type": "DocType",
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reference Sources",
+   "link_count": 0,
+   "link_to": "Account Suggestion Source",
    "link_type": "DocType",
    "type": "Link"
   },

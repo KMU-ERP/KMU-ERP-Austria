@@ -94,6 +94,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 			_("Batch {0} cannot be validated in status {1}.").format(batch.name, _(batch.status))
 		)
 	batch.transition("Validating", progress=0, error_message="")
+	batch.account_preview_json = "[]"
 	_clear_items(batch.name)
 	try:
 		settings, profile = _settings(batch.company)
@@ -145,6 +146,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 					"tax_total": export.tax_total,
 					"gross_total": export.gross_total,
 					"fingerprint": export.fingerprint,
+					"account_preview_json": canonical_json(export.account_preview),
 					"document_hashes_json": canonical_json(
 						[
 							{
@@ -197,6 +199,9 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 
 	batch.settings_snapshot_json = canonical_json(settings_snapshot(settings, profile))
 	batch.mapping_snapshot_json = canonical_json(mapping_snapshot(used_mappings))
+	batch.account_preview_json = canonical_json([
+		entry for export in exports for entry in export.account_preview
+	])
 	batch.validation_log = canonical_json(errors)
 	batch.booking_line_count = booking_line_count
 	batch.document_line_count = sum(

@@ -1,0 +1,54 @@
+[
+ {
+  "source_key": "ksw_ekr",
+  "title": "Österreichischer Einheitskontenrahmen – KFS/BW 6",
+  "publisher": "Kammer der Steuerberater:innen und Wirtschaftsprüfer:innen (KSW)",
+  "url": "https://ksw.or.at/unsere-expertise/fachgutachten/betriebswirtschaft/",
+  "document_reference": "Öffentlicher KSW-Veröffentlichungseintrag zu KFS/BW 6 (Volltext nicht geprüft)",
+  "source_version": "KFS/BW 6 (2017)",
+  "source_date": "2017-07-25",
+  "reviewed_on": "2026-10-07",
+  "review_due_on": "2027-10-07",
+  "enabled": 1,
+  "summary": "Provides a framework for account classes and groups. The company's account plan determines the actual account number."
+ },
+ {
+  "source_key": "usp_gwg",
+  "title": "Geringwertige Wirtschaftsgüter (GWG)",
+  "publisher": "BMF / Unternehmensserviceportal (USP)",
+  "url": "https://www.usp.gv.at/themen/steuern-finanzen/steuerliche-gewinnermittlung/weitere-informationen-zur-steuerlichen-gewinnermittlung/betriebseinnahmen-und-ausgaben/geringwertige-wirtschaftsgueter.html",
+  "document_reference": "GWG: Wertgrenze und Umsatzsteuerbehandlung",
+  "source_version": "Content date 1 January 2026",
+  "source_date": "2026-01-01",
+  "reviewed_on": "2026-10-07",
+  "review_due_on": "2027-10-07",
+  "enabled": 1,
+  "summary": "Explains the EUR 1,000 low-value asset threshold for depreciable fixed assets applicable since 2023. Deductible VAT is excluded from acquisition costs; non-deductible VAT is included. The company configures the expense account."
+ },
+ {
+  "source_key": "usp_expenses",
+  "title": "Beispielhafter Betriebsausgabenkatalog",
+  "publisher": "BMF / Unternehmensserviceportal (USP)",
+  "url": "https://www.usp.gv.at/themen/steuern-finanzen/steuerliche-gewinnermittlung/weitere-informationen-zur-steuerlichen-gewinnermittlung/betriebseinnahmen-und-ausgaben/beispielhafter-betriebsausgabenkatalog.html",
+  "document_reference": "Betriebsausgaben nach Ausgabenart",
+  "source_version": "Content date 1 January 2026",
+  "source_date": "2026-01-01",
+  "reviewed_on": "2026-10-07",
+  "review_due_on": "2027-10-07",
+  "enabled": 1,
+  "summary": "Lists examples of business expense categories. It supports classification by purpose without prescribing company account numbers."
+ },
+ {
+  "source_key": "wko_accounting",
+  "title": "Fragenkatalog Lehrabschlussprüfung Steuerassistenz",
+  "publisher": "Wirtschaftskammer Oberösterreich (WKO)",
+  "url": "https://www.wko.at/ooe/bildung-lehre/fragenkatalog-lap-steuerassistenz-april-2025-.pdf",
+  "document_reference": "Seiten 45–46: Kontenklassen, Anlagevermögen und Umlaufvermögen",
+  "source_version": "Version D (April 2025)",
+  "source_date": null,
+  "reviewed_on": "2026-10-07",
+  "review_due_on": "2027-10-07",
+  "enabled": 1,
+  "summary": "Explains account classes and the distinction between long-term business use, consumption and resale. These explanations support purchase-purpose questions and category selection."
+ }
+]

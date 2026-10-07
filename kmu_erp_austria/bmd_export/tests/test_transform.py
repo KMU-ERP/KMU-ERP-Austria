@@ -5,9 +5,10 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from kmu_erp_austria.bmd_export.services.models import NormalizedInvoice, NormalizedItem, NormalizedTax
-from kmu_erp_austria.bmd_export.services.transform import build_booking_lines, serialize_booking_lines
+from kmu_erp_austria.bmd_export.services.transform import TransformError, build_booking_lines, serialize_booking_lines
 
 
 class Resolver:
@@ -133,6 +134,58 @@ class TestBMDTransform(unittest.TestCase):
 		)[0]
 		self.assertEqual(credit.values["betrag"], Decimal("100.00"))
 		self.assertEqual(credit.values["steuer"], Decimal("20.00"))
+
+	def test_stock_purchase_uses_confirmed_account_with_unchanged_tax_and_return_signs(self):
+		for is_return, gross, tax in ((False, "-120.00", "20.00"), (True, "120.00", "-20.00")):
+			with self.subTest(is_return=is_return):
+				original = invoice("Purchase Invoice", is_return=is_return)
+				stock = replace(
+					original.items[0], account="3310 - C", bmd_source_account="5000 - C",
+					bmd_source_account_origin="Item Default",
+				)
+				resolver = Resolver(self.mapping("Standard Input Tax", bmd_tax_code="2"))
+				resolver.account = Mock(side_effect=lambda account, **kwargs: {"5000 - C": "5000"}[account])
+				line = build_booking_lines(replace(original, items=(stock,)), settings(), resolver)[0]
+				self.assertEqual(line.values["gkonto"], "5000")
+				self.assertEqual(line.values["prozent"], Decimal("20"))
+				self.assertEqual(line.values["steuercode"], "2")
+				self.assertEqual(line.values["betrag"], Decimal(gross))
+				self.assertEqual(line.values["steuer"], Decimal(tax))
+				self.assertEqual(stock.account, "3310 - C")
+
+	def test_mixed_stock_and_service_invoice_uses_distinct_confirmed_sources(self):
+		original = invoice("Purchase Invoice")
+		stock = replace(
+			original.items[0], account="3310 - C", bmd_source_account="5000 - C",
+			bmd_source_account_origin="Item Default", net_amount=Decimal("60"),
+			base_net_amount=Decimal("60"), taxes=(replace(original.items[0].taxes[0], amount=Decimal("12")),),
+		)
+		service = replace(
+			original.items[0], row_name="SERVICE", account="External services - C", net_amount=Decimal("40"),
+			base_net_amount=Decimal("40"), taxes=(replace(original.items[0].taxes[0], amount=Decimal("8")),),
+		)
+		resolver = Resolver(self.mapping("Standard Input Tax", bmd_tax_code="2"))
+		resolver.account = Mock(side_effect=lambda account, **kwargs: {"5000 - C": "5000", "External services - C": "5700"}[account])
+		lines = build_booking_lines(replace(original, items=(stock, service)), settings(), resolver)
+		self.assertEqual({line.values["gkonto"]: line.values["betrag"] for line in lines}, {
+			"5000": Decimal("-72.00"), "5700": Decimal("-48.00"),
+		})
+		self.assertEqual(sum(line.values["steuer"] for line in lines), Decimal("20.00"))
+
+	def test_stock_setup_error_blocks_direct_transform_before_account_mapping(self):
+		original = invoice("Purchase Invoice")
+		stock = replace(
+			original.items[0], account="3310 - C", bmd_source_account_origin="Item Default",
+			bmd_source_account_error="Set and save the company expense account.",
+			bmd_source_account_error_code="STOCK_ITEM_ACCOUNT_REQUIRED",
+		)
+		resolver = Resolver(self.mapping("Standard Input Tax"))
+		resolver.account = Mock(return_value="3310")
+		with self.assertRaises(TransformError) as raised:
+			build_booking_lines(replace(original, items=(stock,)), settings(), resolver)
+		self.assertEqual(raised.exception.code, "STOCK_ITEM_ACCOUNT_REQUIRED")
+		self.assertEqual(raised.exception.context["invoice_account"], "3310 - C")
+		resolver.account.assert_not_called()
 
 	def test_kore_and_document_order(self):
 		lines = build_booking_lines(

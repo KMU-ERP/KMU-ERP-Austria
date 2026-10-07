@@ -54,18 +54,22 @@ app_include_js = "/assets/kmu_erp_austria/js/bmd_mapping_help.js"
 
 # include js in doctype views
 doctype_js = {
+	"Item": "public/js/account_suggestion_dialog.js",
+	"Purchase Invoice": "public/js/account_suggestion_dialog.js",
 	"Customer": "public/js/bmd_party_mapping_action.js",
 	"Supplier": "public/js/bmd_party_mapping_action.js",
 	"BMD Account": "public/js/bmd_form.js",
 	"BMD Account Mapping": "public/js/bmd_form.js",
 	"BMD Dimension Mapping": "public/js/bmd_form.js",
-	"BMD Export Batch": ["public/js/bmd_form.js", "public/js/bmd_export_errors.js"],
-	"BMD Export Batch Item": "public/js/bmd_form.js",
+	"BMD Export Batch": ["public/js/bmd_form.js", "public/js/bmd_export_errors.js", "public/js/bmd_account_preview.js"],
+	"BMD Export Batch Item": ["public/js/bmd_form.js", "public/js/bmd_account_preview.js"],
 	"BMD Export Profile": "public/js/bmd_form.js",
 	"BMD Export Settings": "public/js/bmd_form.js",
 	"BMD Party Mapping": ["public/js/bmd_form.js", "public/js/bmd_party_import.js"],
 	"BMD Tax Mapping": "public/js/bmd_form.js",
 	"BMD Tax Code": "public/js/bmd_form.js",
+	"Account Suggestion Rule": "public/js/bmd_form.js",
+	"Account Suggestion Source": "public/js/bmd_form.js",
 }
 doctype_list_js = {
 	"BMD Party Mapping": "public/js/bmd_party_import.js",

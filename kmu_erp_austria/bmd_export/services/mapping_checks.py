@@ -13,6 +13,8 @@ from kmu_erp_austria.bmd_export.services.transform import (
 	_tax_amount,
 	_tax_sign,
 	country_group,
+	item_account_context,
+	validate_item_account,
 )
 
 
@@ -51,20 +53,16 @@ def collect_mapping_errors(invoice: NormalizedInvoice) -> list[dict[str, Any]]:
 		record(error, {"party_type": invoice.party_type, "party": invoice.party})
 
 	for item in invoice.items:
-		account_context = {
-			"erpnext_account": item.account,
-			"country": invoice.country,
-			"tax_category": invoice.tax_category,
-			"item_group": item.item_group,
-		}
+		account_context = item_account_context(invoice, item)
 		try:
+			validate_item_account(invoice, item)
 			resolver.account(
-				item.account,
+				item.mapping_account,
 				country=invoice.country,
 				tax_category=invoice.tax_category,
 				item_group=item.item_group,
 			)
-		except MappingResolutionError as error:
+		except (MappingResolutionError, TransformError) as error:
 			record(error, account_context)
 
 		# The resolver stops at its first failing source. Check sources separately

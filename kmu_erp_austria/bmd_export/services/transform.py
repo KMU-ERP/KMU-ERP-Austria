@@ -54,6 +54,31 @@ class TransformError(ValueError):
 		self.context = context or {}
 
 
+def item_account_context(invoice: NormalizedInvoice, item: NormalizedItem) -> dict[str, Any]:
+	context = {
+		"erpnext_account": item.mapping_account,
+		"country": invoice.country,
+		"tax_category": invoice.tax_category,
+		"item_group": item.item_group,
+	}
+	if item.bmd_source_account_origin:
+		context.update({
+			"invoice_account": item.account,
+			"item_code": item.item_code,
+			"account_source": item.bmd_source_account_origin,
+		})
+	return context
+
+
+def validate_item_account(invoice: NormalizedInvoice, item: NormalizedItem) -> None:
+	if item.bmd_source_account_error:
+		raise TransformError(
+			item.bmd_source_account_error_code or "INVALID_STOCK_ITEM_ACCOUNT",
+			item.bmd_source_account_error,
+			item_account_context(invoice, item),
+		)
+
+
 def money(value: Decimal) -> Decimal:
 	return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
@@ -228,8 +253,9 @@ def build_booking_lines(invoice: NormalizedInvoice, settings, resolver) -> list[
 	groups_by_key: dict[tuple, _Group] = {}
 
 	for item in invoice.items:
+		validate_item_account(invoice, item)
 		account = resolver.account(
-			item.account,
+			item.mapping_account,
 			country=invoice.country,
 			tax_category=invoice.tax_category,
 			item_group=item.item_group,

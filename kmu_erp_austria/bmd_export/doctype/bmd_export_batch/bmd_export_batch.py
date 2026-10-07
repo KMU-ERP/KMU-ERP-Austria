@@ -31,6 +31,7 @@ IMMUTABLE_AFTER_COMPLETION = {
 	"supersedes",
 	"settings_snapshot_json",
 	"mapping_snapshot_json",
+	"account_preview_json",
 	"csv_file",
 	"zip_file",
 	"csv_sha256",
@@ -86,6 +87,7 @@ class BMDExportBatch(Document):
 		for fieldname in (
 			"settings_snapshot_json",
 			"mapping_snapshot_json",
+			"account_preview_json",
 			"validation_log",
 			"retention_log",
 		):

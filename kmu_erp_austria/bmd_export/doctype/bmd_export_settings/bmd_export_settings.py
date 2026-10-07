@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_DOCUMENT_FILENAME_TEMPLATE
 from kmu_erp_austria.bmd_export.services.naming import validate_filename_template
 from kmu_erp_austria.bmd_export.services.party_numbering import validate_party_numbering_settings
+from kmu_erp_austria.bmd_export.services.account_suggestion_ai import validate_account_suggestion_settings
 
 
 class BMDExportSettings(Document):
@@ -49,6 +50,12 @@ class BMDExportSettings(Document):
 		except UnicodeEncodeError:
 			frappe.throw(_("CSV filename cannot be represented in the selected profile encoding."))
 		validate_party_numbering_settings(self)
+		validate_account_suggestion_settings(self)
+
+	def on_update(self):
+		from kmu_erp_austria.bmd_export.services.account_suggestions import ensure_account_suggestion_rules
+
+		ensure_account_suggestion_rules(self.company)
 
 	@property
 	def normalized_extensions(self) -> set[str]:

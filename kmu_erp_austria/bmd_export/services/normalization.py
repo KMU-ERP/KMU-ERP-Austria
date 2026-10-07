@@ -16,6 +16,65 @@ from kmu_erp_austria.bmd_export.services.models import (
 )
 
 
+STOCK_CLEARING_ACCOUNT_TYPES = {"Stock", "Stock Received But Not Billed"}
+INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
+	"Tax", "Stock", "Stock Adjustment", "Stock Received But Not Billed",
+	"Expenses Included In Valuation", "Expenses Included In Asset Valuation",
+}
+
+
+def _bmd_stock_account(row, company: str, account: str, *, check_permissions: bool = True) -> dict:
+	"""Resolve only an explicit Item Default for technical purchase stock rows.
+
+	Item Group/Company defaults and numeric account guesses are deliberately not
+	used. Validation errors remain on the normalized item so preview can report
+	other independent setup problems in the same invoice.
+	"""
+	if row.get("is_fixed_asset") or not row.get("item_code"):
+		return {}
+	if frappe.get_cached_value("Account", account, "account_type") not in STOCK_CLEARING_ACCOUNT_TYPES:
+		# ERPNext also selects the Company's clearing account by name when its
+		# Account Type is blank. Respect that configured role without guessing.
+		if account != frappe.get_cached_value("Company", company, "stock_received_but_not_billed"):
+			return {}
+	item = frappe.get_cached_doc("Item", row.item_code)
+	if not item.is_stock_item or item.is_fixed_asset:
+		return {}
+	result = {"bmd_source_account_origin": "Item Default"}
+
+	def invalid(message: str, code: str = "INVALID_STOCK_ITEM_ACCOUNT") -> dict:
+		return {**result, "bmd_source_account_error": message, "bmd_source_account_error_code": code}
+
+	if check_permissions and not item.has_permission("read"):
+		return invalid(_("Item {0} cannot be read. Ask for access before selecting its BMD expense account.").format(row.item_code))
+	defaults = [default for default in item.get("item_defaults") or [] if default.company == company]
+	if len(defaults) > 1:
+		return invalid(_("Item {0} has multiple company defaults for {1}. Keep exactly one confirmed expense account for the BMD export.").format(row.item_code, company))
+	selected_account = defaults[0].expense_account if defaults else None
+	if not selected_account:
+		return invalid(
+			_("Stock item {0} uses a stock clearing account in the invoice. Set and save its expense account under Item Defaults for company {1}, then create the BMD account mapping for that account.").format(row.item_code, company),
+			"STOCK_ITEM_ACCOUNT_REQUIRED",
+		)
+	result["bmd_source_account"] = selected_account
+	try:
+		expense = frappe.get_cached_doc("Account", selected_account)
+	except frappe.DoesNotExistError:
+		return invalid(_("Expense account {0} saved for stock item {1} no longer exists. Select and save a valid expense account in the Item Defaults for {2}.").format(selected_account, row.item_code, company))
+	if check_permissions and not expense.has_permission("read"):
+		return invalid(_("Expense account {0} saved for stock item {1} cannot be read. Ask for access or select an accessible expense account in the Item Defaults for {2}.").format(selected_account, row.item_code, company))
+	if (
+		expense.company != company
+		or expense.disabled
+		or expense.is_group
+		or expense.root_type != "Expense"
+		or expense.report_type != "Profit and Loss"
+		or expense.account_type in INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES
+	):
+		return invalid(_("Expense account {0} saved for stock item {1} is not an active expense account for {2}. Select a company expense account, not a tax, stock or clearing account, in the Item Defaults.").format(selected_account, row.item_code, company))
+	return result
+
+
 def decimal_value(value) -> Decimal:
 	return Decimal(str(value or 0))
 
@@ -154,6 +213,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 				),
 				item_tax_template=row.get("item_tax_template"),
 				unmatched_tax_accounts=_unmatched_item_tax_accounts(row, item_taxes, tax_rows),
+				**(_bmd_stock_account(row, doc.company, account, check_permissions=check_permissions) if not is_sales else {}),
 			)
 		)
 

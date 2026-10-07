@@ -9,6 +9,7 @@ const bmd_form_doctypes = [
 	"BMD Party Mapping",
 	"BMD Tax Mapping",
 	"BMD Tax Code",
+	"Account Suggestion Rule",
 ];
 
 function apply_bmd_form_style(frm) {
@@ -26,6 +27,15 @@ bmd_form_doctypes.forEach((doctype) => {
 	frappe.ui.form.on(doctype, {
 		setup(frm) {
 			apply_bmd_form_style(frm);
+			if (doctype === "Account Suggestion Rule") {
+				frm.set_query("account", () => ({
+					filters: {
+						company: frm.doc.company || "", root_type: "Expense", report_type: "Profit and Loss",
+						is_group: 0, disabled: 0,
+						account_type: ["not in", ["Tax", "Stock", "Stock Adjustment", "Stock Received But Not Billed", "Expenses Included In Valuation", "Expenses Included In Asset Valuation"]],
+					},
+				}));
+			}
 			if (doctype === "BMD Account Mapping") {
 				frm.set_query("erpnext_account", () => ({
 					filters: { company: frm.doc.company || "", is_group: 0, disabled: 0 },
@@ -52,6 +62,12 @@ bmd_form_doctypes.forEach((doctype) => {
 			}
 		},
 		company(frm) {
+			if (doctype === "Account Suggestion Rule") {
+				const field = frm.fields_dict.account;
+				if (field.$input) field.$input.cache = {};
+				if (field.awesomplete) field.awesomplete.list = [];
+				return;
+			}
 			if (doctype !== "BMD Account Mapping") return;
 			["erpnext_account", "bmd_account"].forEach((fieldname) => {
 				const field = frm.fields_dict[fieldname];

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import asdict
 from typing import Any
 
 
@@ -49,6 +50,10 @@ def make_fingerprint(
 		},
 		"settings": settings_snapshot,
 		"mappings": mapping_snapshot,
+		# Item defaults are maintained independently of a submitted invoice.
+		# Preserve each row's export account and its source, not just the set
+		# of mappings, so swapping defaults between rows invalidates a preview.
+		"items": [asdict(item) for item in invoice.items],
 		"documents": document_hashes,
 	}
 	return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()

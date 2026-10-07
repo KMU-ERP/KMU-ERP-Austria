@@ -33,6 +33,16 @@ class NormalizedItem:
 	accounting_dimensions: tuple[tuple[str, str], ...] = ()
 	item_tax_template: str | None = None
 	unmatched_tax_accounts: tuple[str, ...] = ()
+	# Preserve the posted account for ERPNext; BMD can use a confirmed stock
+	# consumption account from this Item's company-specific defaults instead.
+	bmd_source_account: str | None = None
+	bmd_source_account_origin: str | None = None
+	bmd_source_account_error: str | None = None
+	bmd_source_account_error_code: str | None = None
+
+	@property
+	def mapping_account(self) -> str:
+		return self.bmd_source_account or self.account
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,3 +121,4 @@ class InvoiceExport:
 	gross_total: Decimal
 	fingerprint: str = ""
 	warnings: list[dict[str, Any]] = field(default_factory=list)
+	account_preview: list[dict[str, Any]] = field(default_factory=list)
