@@ -1,0 +1,65 @@
+[
+ {
+  "doctype": "Tax Category",
+  "name": "AT Verkauf",
+  "title": "AT Verkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "DE OSS Verkauf",
+  "title": "DE OSS Verkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "EU Waren Verkauf",
+  "title": "EU Waren Verkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "EU Dienstleistung Verkauf",
+  "title": "EU Dienstleistung Verkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "AT Einkauf",
+  "title": "AT Einkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "EU Waren Einkauf",
+  "title": "EU Waren Einkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "EU Dienstleistung Einkauf",
+  "title": "EU Dienstleistung Einkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "RC Einkauf",
+  "title": "RC Einkauf",
+  "disabled": 0,
+  "docstatus": 0
+ },
+ {
+  "doctype": "Tax Category",
+  "name": "DE Einkauf",
+  "title": "DE Einkauf",
+  "disabled": 0,
+  "docstatus": 0
+ }
+]

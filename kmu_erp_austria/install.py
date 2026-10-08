@@ -6,12 +6,13 @@ import frappe
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from kmu_erp_austria.setup.account_plan import import_account_plan_for_companies, register_account_plan_in_wizard
 from kmu_erp_austria.setup.payment_terms import import_payment_terms
-from kmu_erp_austria.setup.tax_templates import ensure_item_tax_templates, import_tax_templates
 from kmu_erp_austria.setup.letter_head import import_letter_head
-from kmu_erp_austria.setup.item_group_defaults import import_item_group_defaults
 from kmu_erp_austria.setup.company_address import create_company_address
 from kmu_erp_austria.setup.default_settings import import_default_settings
 from kmu_erp_austria.setup.default_accounts import set_default_accounts_to_company
+from kmu_erp_austria.setup.tax_setup import ensure_tax_configuration
+from kmu_erp_austria.setup.print_formats import ensure_print_formats
+from kmu_erp_austria.setup.address_templates import ensure_address_templates
 
 APP_SETUP_COMPLETED_KEY = "kmu_erp_austria_app_setup_completed"
 
@@ -42,13 +43,14 @@ def auto_erpnext_setup(args):
 
 	click.echo(f"  Setting tax id for company '{company_name}' ...")
 	if args.get("tax_id") and company_name:
-		frappe.db.set_value("Company", company_name, "tax_id", args.get("tax_id"))
-		frappe.db.commit()
+		company = frappe.get_doc("Company", company_name)
+		company.tax_id = args.get("tax_id")
+		company.save(ignore_permissions=True)
 		click.echo(click.style(f"  Tax id for company '{company_name}' set successfully.", fg="green"))
 
 	create_company_address(args, company_name)
 
-	_import_configurations()
+	_import_configurations(initial_setup=True)
 	set_default_accounts_to_company(company_name)
 	mark_app_setup_completed()
 
@@ -69,12 +71,17 @@ def app_setup():
 
 	mark_app_setup_completed()
 
-def _import_configurations():
-	import_tax_templates()
+def _import_configurations(*, initial_setup=False):
+	ensure_address_templates()
+	ensure_print_formats()
+	ensure_tax_configuration()
 	import_payment_terms()
 	import_letter_head()
-	import_item_group_defaults()
-	import_default_settings()
+	# Only the explicitly invoked setup wizard establishes site-wide settings.
+	# Installing into an existing ERPNext site or updating an older installation
+	# must preserve its number formats, rounding and chosen print defaults.
+	if initial_setup:
+		import_default_settings()
 
 def _import_account_plan():
 	register_account_plan_in_wizard()
@@ -85,28 +92,22 @@ def is_app_setup_completed():
 
 def mark_app_setup_completed():
 	frappe.db.set_global(APP_SETUP_COMPLETED_KEY, "1")
-	frappe.db.commit()
 	click.echo(click.style("  KMU ERP Austria setup marked as completed.", fg="green"))
 
 def unmark_app_setup_completed():
 	frappe.db.set_global(APP_SETUP_COMPLETED_KEY, "0")
-	frappe.db.commit()
 	click.echo(click.style("  KMU ERP Austria setup marked as not completed.", fg="yellow"))
 
 def after_migrate():
-	"""
-	Important for fixtures. If the bench command `bench migrate` is used, the system will automatically
-	take the json files of the fixtures as they are and import them. The json file of the Item Groups does not have
-	the revenue and expense accounts, as they are assigned later. So it is important to import Item Group Accounts Assignment
-	after the migration.
-	"""
+	"""Ensure native tax defaults after fixtures without resetting company or item master data."""
 	from kmu_erp_austria.bmd_export.setup import ensure_bmd_export_defaults
 
+	register_account_plan_in_wizard()
+	ensure_address_templates()
+	ensure_print_formats()
 	ensure_bmd_export_defaults()
 
-	if not frappe.is_setup_complete():
-		return
-
-	app_setup()
-	for company in frappe.get_all("Company", pluck="name"):
-		ensure_item_tax_templates(company)
+	if frappe.is_setup_complete():
+		app_setup()
+	import_letter_head()
+	ensure_tax_configuration()

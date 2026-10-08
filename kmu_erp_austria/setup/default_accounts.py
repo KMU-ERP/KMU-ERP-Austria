@@ -60,20 +60,47 @@ DEFAULT_ACCOUNTS = [
 	}
 ]
 
+# Match the native Company form's account semantics and this chart's defaults.
+# A matching number in a different chart is not sufficient on its own.
+DEFAULT_ACCOUNT_FILTERS = {
+	"default_cash_account": {"root_type": "Asset", "account_type": "Cash"},
+	"default_receivable_account": {"root_type": "Asset", "account_type": "Receivable"},
+	"default_payable_account": {"root_type": "Liability", "account_type": "Payable"},
+	"default_expense_account": {"root_type": "Expense"},
+	"default_income_account": {"root_type": "Income"},
+	"default_discount_account": {"root_type": "Income"},
+	"exchange_gain_loss_account": {"root_type": "Expense"},
+	"default_deferred_revenue_account": {"root_type": "Liability"},
+	"default_deferred_expense_account": {"root_type": "Asset"},
+	"accumulated_depreciation_account": {"root_type": "Asset", "account_type": "Accumulated Depreciation"},
+	"depreciation_expense_account": {"root_type": "Expense", "account_type": "Depreciation"},
+	"disposal_account": {"root_type": "Expense"},
+	"capital_work_in_progress_account": {"root_type": "Asset", "account_type": "Capital Work in Progress"},
+	"stock_received_but_not_billed": {"root_type": "Liability", "account_type": "Stock Received But Not Billed"},
+}
+
+
 def set_default_accounts_to_company(company_name):
-	click.echo(f"  Setting default accounts to company {company_name} ...")
-
 	if not frappe.db.exists("Company", company_name):
-		click.echo(click.style(f"  Company {company_name} doesn't exist", fg="red"))
 		return
-
 	company = frappe.get_doc("Company", company_name)
+	if company.country not in ("Austria", "Österreich"):
+		return
+	changed = False
 
 	for account in DEFAULT_ACCOUNTS:
 		field_name = account["field_name"]
-		account_name = account["account_name"] + " - " + company.abbr
+		if company.get(field_name):
+			continue
+		number = account["account_name"].split(" - ", 1)[0]
+		candidate = frappe.db.get_value("Account", {
+			"company": company_name, "account_number": number, "is_group": 0, "disabled": 0,
+			**DEFAULT_ACCOUNT_FILTERS[field_name],
+		}, ["name", "account_currency"], as_dict=True)
+		if candidate and (candidate.account_currency or company.default_currency) == company.default_currency:
+			company.set(field_name, candidate.name)
+			changed = True
 
-		frappe.db.set_value("Company", company_name, field_name, account_name)
-
-	frappe.db.commit()
-	click.echo(click.style(f"  Default accounts for company {company_name} successfully set!", fg="green"))
+	if changed:
+		company.save(ignore_permissions=True)
+		click.echo(click.style(f"  Missing default accounts for '{company_name}' assigned.", fg="green"))
