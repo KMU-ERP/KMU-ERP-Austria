@@ -111,6 +111,8 @@ quality_full:
 # findings themselves are reported without failing the native scanner jobs.
 sast:
   stage: security
+  artifacts:
+    expire_in: 14 days
 
 .sast-analyzer:
   allow_failure: false
@@ -120,6 +122,8 @@ sast:
   stage: security
   allow_failure: false
   timeout: 45m
+  artifacts:
+    expire_in: 14 days
 
 secret_detection:
   variables:
@@ -148,8 +152,8 @@ frappe_semgrep:
       if [ -n "$baseline" ]; then
         set -- --baseline-commit "$baseline" --error
       else
-        set --
-        echo "Full Semgrep scan: existing findings are informational."
+        set -- --error
+        echo "Full Semgrep scan: findings block the pipeline."
       fi
       semgrep scan --strict --metrics=off --disable-version-check --no-rewrite-rule-ids \
         --config "$rules_dir/rules" \
@@ -252,6 +256,7 @@ test:
     - bench --site "$TEST_SITE" disable-scheduler
     - bench build --production
     - bench --site "$TEST_SITE" migrate
+    - bench pip check
 
   script:
     - |

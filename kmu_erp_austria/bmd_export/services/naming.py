@@ -9,7 +9,6 @@ from frappe import _
 from jinja2 import StrictUndefined, TemplateError
 from jinja2.sandbox import SandboxedEnvironment
 
-
 MAX_DOCUMENT_NAME_LENGTH = 255
 _UNSAFE_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]+')
 _WHITESPACE = re.compile(r"\s+")
@@ -35,7 +34,7 @@ def validate_filename_template(template: str) -> None:
 	try:
 		_environment().parse(template)
 	except TemplateError as exc:
-		raise ValueError(_("Invalid document filename template: {0}").format(exc)) from exc
+		raise ValueError(_("Invalid document filename template: {0}").format(str(exc))) from exc
 
 
 def render_filename_stem(template: str, context: dict[str, Any]) -> str:
@@ -47,7 +46,7 @@ def render_filename_stem(template: str, context: dict[str, Any]) -> str:
 	try:
 		rendered = _environment().from_string(template).render(primitive_context)
 	except TemplateError as exc:
-		raise ValueError(_("Unable to render document filename template: {0}").format(exc)) from exc
+		raise ValueError(_("Unable to render document filename template: {0}").format(str(exc))) from exc
 	return sanitize_stem(rendered)
 
 
@@ -83,9 +82,7 @@ def unique_export_filename(
 			candidate.encode(encoding)
 		except UnicodeEncodeError as exc:
 			raise ValueError(
-				_("Export filename {0} cannot be represented using {1}.").format(
-					repr(candidate), encoding
-				)
+				_("Export filename {0} cannot be represented using {1}.").format(repr(candidate), encoding)
 			) from exc
 		key = candidate.casefold()
 		if key not in used_names:

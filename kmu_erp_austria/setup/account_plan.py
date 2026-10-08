@@ -19,17 +19,20 @@ def register_account_plan_in_wizard():
 def import_account_plan_for_companies():
 	chart_path = frappe.get_app_path("kmu_erp_austria", "data", "at_standard_kontenplan.json")
 
-	with open(chart_path, encoding="utf-8") as f:
+	# The path is resolved by Frappe from a fixed app/filename, never from a request.
+	with open(chart_path, encoding="utf-8") as f:  # nosemgrep: frappe-security-file-traversal
 		chart = json.load(f)
 
 	companies = frappe.get_all("Company", pluck="name")
 
 	if not companies:
-		click.echo(click.style(
-			"NOTE: No company found. "
-			"Please run 'bench execute kmu_erp_austria.setup.account_plan.import_account_plan_for_companies' after creating a company.",
-			fg="yellow"
-		))
+		click.echo(
+			click.style(
+				"NOTE: No company found. "
+				"Please run 'bench execute kmu_erp_austria.setup.account_plan.import_account_plan_for_companies' after creating a company.",
+				fg="yellow",
+			)
+		)
 		return
 
 	# Native chart creation temporarily defers NestedSet updates. Restore its

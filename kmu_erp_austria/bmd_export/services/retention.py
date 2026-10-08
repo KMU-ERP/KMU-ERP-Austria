@@ -50,4 +50,3 @@ def cleanup_expired_artifacts() -> None:
 				{"csv_file": None, "zip_file": None, "retention_log": canonical_json(log)},
 				update_modified=False,
 			)
-	frappe.db.commit()

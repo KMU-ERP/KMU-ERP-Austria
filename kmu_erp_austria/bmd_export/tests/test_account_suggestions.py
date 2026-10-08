@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from copy import deepcopy
 from decimal import Decimal
@@ -8,22 +9,41 @@ from unittest.mock import Mock, patch
 import frappe
 
 from kmu_erp_austria.bmd_export import suggestion_api
-from kmu_erp_austria.bmd_export.doctype.account_suggestion_rule import account_suggestion_rule as rule_controller
+from kmu_erp_austria.bmd_export.doctype.account_suggestion_rule import (
+	account_suggestion_rule as rule_controller,
+)
 from kmu_erp_austria.bmd_export.services import account_suggestions as suggestions
 
 
 def account(number="7600", label="Office supplies"):
-	return frappe._dict(name=f"{number} - {label} - C", account_number=number, account_name=label,
-		company="Company", account_type="Depreciation" if number == "7021" else "Expense Account",
-		root_type="Expense", report_type="Profit and Loss", disabled=0, is_group=0)
+	return frappe._dict(
+		name=f"{number} - {label} - C",
+		account_number=number,
+		account_name=label,
+		company="Company",
+		account_type="Depreciation" if number == "7021" else "Expense Account",
+		root_type="Expense",
+		report_type="Profit and Loss",
+		disabled=0,
+		is_group=0,
+	)
 
 
 def rule(target, **values):
-	return frappe._dict({
-		"name": "RULE-1", "company": "Company", "enabled": 1, "usage": "consumption", "category": "office",
-		"long_term": "Any", "account": target.name, "priority": 0, "explanation": "Office supplies expense",
-		**values,
-	})
+	return frappe._dict(
+		{
+			"name": "RULE-1",
+			"company": "Company",
+			"enabled": 1,
+			"usage": "consumption",
+			"category": "office",
+			"long_term": "Any",
+			"account": target.name,
+			"priority": 0,
+			"explanation": "Office supplies expense",
+			**values,
+		}
+	)
 
 
 class FakeDocument:
@@ -54,13 +74,24 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.gwg = account("7021", "Low-value assets")
 		self.tools = account("5500", "Tools")
 		self.context = {
-			"doctype": "Purchase Invoice", "company": "Company", "company_currency": "EUR", "company_country": "Austria",
-			"item_code": "PLIERS", "item_name": "Pliers", "posting_date": "2026-10-07", "_can_remember": True, "_defaults": {},
+			"doctype": "Purchase Invoice",
+			"company": "Company",
+			"company_currency": "EUR",
+			"company_country": "Austria",
+			"item_code": "PLIERS",
+			"item_name": "Pliers",
+			"posting_date": "2026-10-07",
+			"_can_remember": True,
+			"_defaults": {},
 		}
 		self.settings = self.enterContext(patch.object(suggestions, "_settings", return_value={}))
-		self.accounts = self.enterContext(patch.object(suggestions, "_expense_accounts", return_value=[self.office, self.gwg, self.tools]))
+		self.accounts = self.enterContext(
+			patch.object(suggestions, "_expense_accounts", return_value=[self.office, self.gwg, self.tools])
+		)
 		self.rules = self.enterContext(patch.object(suggestions, "_rules", return_value=[rule(self.office)]))
-		self.bmd = self.enterContext(patch.object(suggestions, "_bmd_mapping", return_value={"status": "missing"}))
+		self.bmd = self.enterContext(
+			patch.object(suggestions, "_bmd_mapping", return_value={"status": "missing"})
+		)
 		self.evidence = self.enterContext(patch.object(suggestions, "get_rule_evidence", return_value=[]))
 		self.enterContext(patch.object(suggestions, "_", side_effect=lambda value: value))
 		self.enterContext(patch.object(frappe, "throw", side_effect=frappe.ValidationError))
@@ -69,14 +100,23 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		return {"usage": "own_use", "long_term": "yes", "vat_deductible": "yes", **values}
 
 	def enable_gwg(self):
-		self.rules.return_value = [rule(self.gwg, usage="own_use", category="", long_term="Yes",
-			standard_key=suggestions.GWG_STANDARD_KEY)]
+		self.rules.return_value = [
+			rule(
+				self.gwg,
+				usage="own_use",
+				category="",
+				long_term="Yes",
+				standard_key=suggestions.GWG_STANDARD_KEY,
+			)
+		]
 
 	def test_questions_only_request_missing_conditional_answers(self):
 		cases = [
-			({}, "usage"), ({"usage": "own_use"}, "long_term"),
+			({}, "usage"),
+			({"usage": "own_use"}, "long_term"),
 			({"usage": "own_use", "long_term": "yes"}, "vat_deductible"),
-			(self.own_use(), "purchase_cost"), ({"usage": "consumption"}, "category"),
+			(self.own_use(), "purchase_cost"),
+			({"usage": "consumption"}, "category"),
 		]
 		for answers, expected in cases:
 			with self.subTest(expected=expected):
@@ -102,13 +142,17 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.rules.assert_not_called()
 
 	def test_short_term_own_use_matches_consumable_rules(self):
-		result = suggestions.suggest_accounts(self.context, {"usage": "own_use", "long_term": "no", "category": "office"})
+		result = suggestions.suggest_accounts(
+			self.context, {"usage": "own_use", "long_term": "no", "category": "office"}
+		)
 		self.assertEqual(result["suggestions"][0]["account"], self.office.name)
 
 	def test_matching_rule_includes_its_readable_sources_and_validity(self):
 		matched = rule(self.office, valid_from="2025-01-01", valid_to="2027-12-31")
 		self.rules.return_value = [matched]
-		self.evidence.return_value = [{"name": "usp_expenses", "url": "https://www.usp.gv.at/expenses", "review_status": "review_due"}]
+		self.evidence.return_value = [
+			{"name": "usp_expenses", "url": "https://www.usp.gv.at/expenses", "review_status": "review_due"}
+		]
 		result = suggestions.suggest_accounts(self.context, {"usage": "consumption", "category": "office"})
 		proposal = result["suggestions"][0]
 		self.assertEqual(proposal["rule"], "RULE-1")
@@ -116,7 +160,10 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.assertEqual(proposal["rule_valid_from"], "2025-01-01")
 		self.assertEqual(proposal["rule_valid_to"], "2027-12-31")
 		self.evidence.assert_called_once_with(matched)
-		self.assertTrue(result["can_apply"], "An overdue source is visible for review and does not silently rewrite the company rule")
+		self.assertTrue(
+			result["can_apply"],
+			"An overdue source is visible for review and does not silently rewrite the company rule",
+		)
 
 	def test_existing_item_default_has_no_invented_rule_source(self):
 		self.context["_defaults"] = {"item": self.office.name}
@@ -129,7 +176,9 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.rules.return_value = [rule(self.office, use_max_value=1, max_value=100)]
 		answers = {"usage": "own_use", "long_term": "no", "category": "office"}
 		self.context["unit_net_amount"] = 80
-		self.assertEqual(suggestions.suggest_accounts(self.context, answers)["suggestions"][0]["account"], self.office.name)
+		self.assertEqual(
+			suggestions.suggest_accounts(self.context, answers)["suggestions"][0]["account"], self.office.name
+		)
 		self.context["unit_net_amount"] = 120
 		self.assertEqual(suggestions.suggest_accounts(self.context, answers)["suggestions"], [])
 
@@ -160,7 +209,9 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.assertEqual(result["questions"][0]["fieldname"], "usage")
 
 	def test_fixed_assets_stop_before_account_rules_or_ai(self):
-		result = suggestions.suggest_accounts({**self.context, "is_fixed_asset": True}, self.own_use(purchase_cost=500))
+		result = suggestions.suggest_accounts(
+			{**self.context, "is_fixed_asset": True}, self.own_use(purchase_cost=500)
+		)
 		self.assertEqual(result["workflow"], "asset")
 		self.assertFalse(result["can_apply"])
 		self.assertFalse(result["can_remember"])
@@ -181,8 +232,12 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.assertEqual(result["suggestions"][0]["account"], self.tools.name)
 
 	def test_stock_invoice_suggests_item_default_without_using_invoice_account(self):
-		context = {**self.context, "is_stock_item": True, "current_account": self.tools.name,
-			"_defaults": {"item": self.office.name}}
+		context = {
+			**self.context,
+			"is_stock_item": True,
+			"current_account": self.tools.name,
+			"_defaults": {"item": self.office.name},
+		}
 		result = suggestions.suggest_accounts(context)
 		self.assertEqual(result["invoice_account"], self.tools.name)
 		self.assertEqual(result["current_account"], self.office.name)
@@ -190,7 +245,9 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.assertEqual(result["suggestions"][0]["account"], self.office.name)
 		self.assertEqual(result["application_target"], "item_default")
 		self.assertIn("does not change the purchase invoice", result["workflow_message"])
-		self.assertEqual(context["current_account"], self.tools.name, "The caller's invoice context remains unchanged")
+		self.assertEqual(
+			context["current_account"], self.tools.name, "The caller's invoice context remains unchanged"
+		)
 		self.assertTrue(result["can_apply"])
 
 	def test_stock_invoice_without_consumption_default_asks_questions(self):
@@ -210,7 +267,9 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 
 	def test_stock_item_can_choose_a_consumption_account_manually_when_no_rule_matches(self):
 		self.rules.return_value = []
-		result = suggestions.suggest_accounts({**self.context, "is_stock_item": True}, {"usage": "consumption", "category": "other"})
+		result = suggestions.suggest_accounts(
+			{**self.context, "is_stock_item": True}, {"usage": "consumption", "category": "other"}
+		)
 		self.assertEqual(result["suggestions"], [])
 		self.assertTrue(result["can_apply"])
 		self.assertEqual(result["workflow"], "stock")
@@ -221,7 +280,10 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		with patch("kmu_erp_austria.bmd_export.services.account_suggestion_ai.suggest_account_with_ai") as ai:
 			for useful_life in ("yes", "unknown"):
 				with self.subTest(useful_life=useful_life):
-					result = suggestions.suggest_accounts({**self.context, "is_stock_item": True}, self.own_use(long_term=useful_life, purchase_cost=500))
+					result = suggestions.suggest_accounts(
+						{**self.context, "is_stock_item": True},
+						self.own_use(long_term=useful_life, purchase_cost=500),
+					)
 					self.assertFalse(result["can_apply"])
 					self.assertFalse(result["can_remember"])
 					self.assertEqual(result["suggestions"], [])
@@ -233,7 +295,9 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		goods = account("5000", "Goods purchased")
 		self.accounts.return_value.append(goods)
 		self.rules.return_value = [rule(goods, category="auxiliary")]
-		result = suggestions.suggest_accounts({**self.context, "is_stock_item": True}, {"usage": "consumption", "category": "auxiliary"})
+		result = suggestions.suggest_accounts(
+			{**self.context, "is_stock_item": True}, {"usage": "consumption", "category": "auxiliary"}
+		)
 		self.assertEqual(result["suggestions"][0]["account"], goods.name)
 		self.assertIn("VAT and BMD tax mappings are maintained separately", result["workflow_message"])
 
@@ -252,52 +316,98 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 		self.context["unit_net_amount"] = Decimal("1000.01")
 		self.assertEqual(suggestions.suggest_accounts(self.context, self.own_use())["workflow"], "asset")
 		self.settings.return_value = {"account_suggestion_gwg_limit": 1200}
-		self.assertEqual(suggestions.suggest_accounts(self.context, self.own_use())["suggestions"][0]["account"], self.gwg.name)
+		self.assertEqual(
+			suggestions.suggest_accounts(self.context, self.own_use())["suggestions"][0]["account"],
+			self.gwg.name,
+		)
 
 	def test_explicit_standard_gwg_rule_value_and_date_constraints_apply_in_addition_to_settings(self):
 		self.enable_gwg()
 		self.settings.return_value = {"account_suggestion_gwg_limit": 1200}
 		gwg_rule = self.rules.return_value[0]
-		gwg_rule.update(use_min_value=1, min_value=200, use_max_value=1, max_value=800, valid_from="2025-01-01", valid_to="2026-12-31")
+		gwg_rule.update(
+			use_min_value=1,
+			min_value=200,
+			use_max_value=1,
+			max_value=800,
+			valid_from="2025-01-01",
+			valid_to="2026-12-31",
+		)
 		for value, expected in ((199, False), (200, True), (800, True), (801, False), (1201, False)):
 			with self.subTest(value=value):
-				self.assertEqual(suggestions._rule_matches(gwg_rule, self.context, self.own_use(), Decimal(value), self.settings.return_value), expected)
+				self.assertEqual(
+					suggestions._rule_matches(
+						gwg_rule, self.context, self.own_use(), Decimal(value), self.settings.return_value
+					),
+					expected,
+				)
 		for date in ("2024-12-31", "2027-01-01"):
 			with self.subTest(date=date):
-				self.assertFalse(suggestions._rule_matches(gwg_rule, {**self.context, "posting_date": date}, self.own_use(), Decimal(500), self.settings.return_value))
+				self.assertFalse(
+					suggestions._rule_matches(
+						gwg_rule,
+						{**self.context, "posting_date": date},
+						self.own_use(),
+						Decimal(500),
+						self.settings.return_value,
+					)
+				)
 
 	def test_non_deductible_vat_uses_gross_acquisition_cost(self):
 		self.enable_gwg()
 		self.context.update(unit_net_amount=950, unit_gross_amount=1140)
 		self.assertTrue(suggestions.suggest_accounts(self.context, self.own_use())["can_apply"])
-		self.assertEqual(suggestions.suggest_accounts(self.context, self.own_use(vat_deductible="no"))["workflow"], "asset")
+		self.assertEqual(
+			suggestions.suggest_accounts(self.context, self.own_use(vat_deductible="no"))["workflow"], "asset"
+		)
 		self.context["unit_gross_amount"] = None
-		self.assertEqual(suggestions.suggest_accounts(self.context, self.own_use(vat_deductible="no"))["questions"][0]["fieldname"], "purchase_cost")
+		self.assertEqual(
+			suggestions.suggest_accounts(self.context, self.own_use(vat_deductible="no"))["questions"][0][
+				"fieldname"
+			],
+			"purchase_cost",
+		)
 
 	def test_gwg_country_currency_and_date_require_asset_review(self):
 		self.enable_gwg()
-		for values in ({"posting_date": "2022-12-31"}, {"company_currency": "USD"}, {"company_country": "Germany"}):
+		for values in (
+			{"posting_date": "2022-12-31"},
+			{"company_currency": "USD"},
+			{"company_country": "Germany"},
+		):
 			with self.subTest(values=values):
-				result = suggestions.suggest_accounts({**self.context, **values}, self.own_use(purchase_cost=500))
+				result = suggestions.suggest_accounts(
+					{**self.context, **values}, self.own_use(purchase_cost=500)
+				)
 				self.assertEqual(result["workflow"], "asset")
 				self.assertFalse(result["can_apply"])
 		self.settings.return_value = {"account_suggestion_gwg_valid_from": "2027-01-01"}
-		self.assertEqual(suggestions.suggest_accounts(self.context, self.own_use(purchase_cost=500))["workflow"], "asset")
+		self.assertEqual(
+			suggestions.suggest_accounts(self.context, self.own_use(purchase_cost=500))["workflow"], "asset"
+		)
 
 	def test_rule_priority_and_ties_preserve_user_choice(self):
 		self.rules.return_value = [rule(self.office), rule(self.tools, name="RULE-2")]
 		result = suggestions.suggest_accounts(self.context, {"usage": "consumption", "category": "office"})
 		self.assertTrue(result["ambiguous"])
-		self.assertEqual({row["account"] for row in result["suggestions"]}, {self.office.name, self.tools.name})
+		self.assertEqual(
+			{row["account"] for row in result["suggestions"]}, {self.office.name, self.tools.name}
+		)
 		self.rules.return_value[1].priority = 1
 		result = suggestions.suggest_accounts(self.context, {"usage": "consumption", "category": "office"})
 		self.assertEqual([row["account"] for row in result["suggestions"]], [self.tools.name])
 
 	def test_disabled_cross_company_and_inaccessible_target_rules_do_not_suggest(self):
-		self.rules.return_value = [rule(self.office, enabled=0), rule(self.office, company="Other"), rule(account("9999"), name="OTHER")]
+		self.rules.return_value = [
+			rule(self.office, enabled=0),
+			rule(self.office, company="Other"),
+			rule(account("9999"), name="OTHER"),
+		]
 		result = suggestions.suggest_accounts(self.context, {"usage": "consumption", "category": "office"})
 		self.assertEqual(result["suggestions"], [])
-		self.assertTrue(result["can_apply"], "Completed expense questions still allow a deliberate manual choice")
+		self.assertTrue(
+			result["can_apply"], "Completed expense questions still allow a deliberate manual choice"
+		)
 		self.assertEqual(result["ai_status"], "disabled")
 
 	def test_optional_zero_bound_and_missing_value_are_distinct(self):
@@ -321,18 +431,27 @@ class TestAccountSuggestionDecisions(unittest.TestCase):
 			suggestions.suggest_accounts(self.context, answers)
 			ai.assert_not_called()
 			self.settings.return_value = {"account_suggestion_ai_enabled": 1}
-			ai.return_value = {"status": "ok", "suggestion": {"account": self.gwg.name, "reason": "Incorrect use"}}
+			ai.return_value = {
+				"status": "ok",
+				"suggestion": {"account": self.gwg.name, "reason": "Incorrect use"},
+			}
 			result = suggestions.suggest_accounts(self.context, answers)
 			self.assertNotIn(self.gwg.name, {row["name"] for row in ai.call_args.args[3]})
 			self.assertEqual(result["suggestions"], [])
-			ai.return_value = {"status": "ok", "suggestion": {"account": self.office.name, "reason": "Office use"}}
+			ai.return_value = {
+				"status": "ok",
+				"suggestion": {"account": self.office.name, "reason": "Office use"},
+			}
 			result = suggestions.suggest_accounts(self.context, answers)
 			self.assertEqual(result["suggestions"][0]["source"], "ai")
 
 	def test_ai_outage_preserves_manual_choice_and_reason(self):
 		self.rules.return_value = []
 		self.settings.return_value = {"account_suggestion_ai_enabled": 1}
-		with patch("kmu_erp_austria.bmd_export.services.account_suggestion_ai.suggest_account_with_ai", return_value={"status": "unavailable", "suggestion": None, "message": "No connection"}):
+		with patch(
+			"kmu_erp_austria.bmd_export.services.account_suggestion_ai.suggest_account_with_ai",
+			return_value={"status": "unavailable", "suggestion": None, "message": "No connection"},
+		):
 			result = suggestions.suggest_accounts(self.context, {"usage": "service", "category": "other"})
 		self.assertTrue(result["can_apply"])
 		self.assertEqual(result["ai_status"], "unavailable")
@@ -355,12 +474,16 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 		self.source_keys = {"ksw_ekr", "wko_accounting", "usp_gwg", "usp_expenses"}
 		self.db.exists.side_effect = self.exists
 		self.db.set_value.side_effect = self.set_value
-		self.seed_sources = self.enterContext(patch.object(suggestions, "ensure_account_suggestion_sources", return_value=[]))
+		self.seed_sources = self.enterContext(
+			patch.object(suggestions, "ensure_account_suggestion_sources", return_value=[])
+		)
 		self.company = frappe._dict(name="Company", default_currency="EUR", country="Austria")
 		self.enterContext(patch.object(frappe, "get_cached_doc", return_value=self.company))
 		self.settings = self.enterContext(patch.object(suggestions, "_settings", return_value={}))
 		self.account_lookup = self.enterContext(patch.object(frappe, "get_all"))
-		self.account_lookup.side_effect = lambda doctype, filters, **kwargs: ["Office - C"] if filters["account_number"] == "7600" else []
+		self.account_lookup.side_effect = (
+			lambda doctype, filters, **kwargs: ["Office - C"] if filters["account_number"] == "7600" else []
+		)
 		self.payloads = []
 		self.enterContext(patch.object(frappe, "get_doc", side_effect=self.get_doc))
 
@@ -383,20 +506,30 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 		return self.new_rule(args[0])
 
 	def existing_rule(self, key="office_7600", **values):
-		doc = FakeDocument(**{
-			"name": "Rule-" + key, "standard_key": key, "company": "Company",
-			"enabled": 1, "account": "Manually selected expense - C", "explanation": "Company-specific reasoning",
-			"sources": [], "source_setup_version": 0, **values,
-		})
+		doc = FakeDocument(
+			**{
+				"name": "Rule-" + key,
+				"standard_key": key,
+				"company": "Company",
+				"enabled": 1,
+				"account": "Manually selected expense - C",
+				"explanation": "Company-specific reasoning",
+				"sources": [],
+				"source_setup_version": 0,
+				**values,
+			}
+		)
 		self.existing[key] = doc
 		return doc
 
 	def new_rule(self, data):
 		self.payloads.append(dict(data))
 		doc = FakeDocument(name="Rule-" + data["standard_key"], **data)
+
 		def insert(**kwargs):
 			self.existing[data["standard_key"]] = doc
 			return doc
+
 		doc.insert = Mock(side_effect=insert)
 		return doc
 
@@ -406,7 +539,10 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 		self.assertEqual(len(self.payloads), 1)
 		self.assertEqual(self.payloads[0]["account"], "Office - C")
 		self.assertEqual(self.payloads[0]["doctype"], "Account Suggestion Rule")
-		self.assertEqual({entry["source"] for entry in self.payloads[0]["sources"]}, {"ksw_ekr", "wko_accounting", "usp_expenses"})
+		self.assertEqual(
+			{entry["source"] for entry in self.payloads[0]["sources"]},
+			{"ksw_ekr", "wko_accounting", "usp_expenses"},
+		)
 		self.assertEqual(self.payloads[0]["source_setup_version"], 1)
 		self.db.commit.assert_not_called()
 
@@ -424,7 +560,9 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 	def test_legacy_enabled_rule_sources_are_backfilled_once_preserving_company_choices(self):
 		doc = self.existing_rule()
 		self.assertEqual(suggestions.ensure_account_suggestion_rules("Company"), [])
-		self.assertEqual({entry.source for entry in doc.sources}, {"ksw_ekr", "wko_accounting", "usp_expenses"})
+		self.assertEqual(
+			{entry.source for entry in doc.sources}, {"ksw_ekr", "wko_accounting", "usp_expenses"}
+		)
 		self.assertEqual(doc.account, "Manually selected expense - C")
 		self.assertEqual(doc.explanation, "Company-specific reasoning")
 		self.assertEqual(doc.source_setup_version, 1)
@@ -435,15 +573,19 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 
 	def test_legacy_reference_backfill_does_not_revalidate_a_now_disabled_expense_account(self):
 		doc = self.existing_rule(account="Previously valid, now disabled expense account")
+
 		def save(**kwargs):
 			if not doc.flags.ignore_validate:
 				raise frappe.ValidationError("Expense Account must be an active individual account.")
 			return doc
+
 		doc.save.side_effect = save
 		self.assertEqual(suggestions.ensure_account_suggestion_rules("Company"), [])
 		self.assertEqual(doc.account, "Previously valid, now disabled expense account")
 		self.assertEqual(doc.explanation, "Company-specific reasoning")
-		self.assertEqual({entry.source for entry in doc.sources}, {"ksw_ekr", "wko_accounting", "usp_expenses"})
+		self.assertEqual(
+			{entry.source for entry in doc.sources}, {"ksw_ekr", "wko_accounting", "usp_expenses"}
+		)
 		self.assertEqual(doc.source_setup_version, 1)
 
 	def test_existing_custom_references_are_preserved_without_appending_standard_sources(self):
@@ -455,7 +597,9 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 		self.assertEqual(doc.explanation, "Company-specific reasoning")
 		self.assertEqual(doc.source_setup_version, 1)
 		doc.save.assert_not_called()
-		self.db.set_value.assert_called_once_with("Account Suggestion Rule", doc.name, "source_setup_version", 1, update_modified=False)
+		self.db.set_value.assert_called_once_with(
+			"Account Suggestion Rule", doc.name, "source_setup_version", 1, update_modified=False
+		)
 
 	def test_user_cleared_references_with_setup_marker_are_not_refilled(self):
 		doc = self.existing_rule(sources=[], source_setup_version=1)
@@ -470,16 +614,28 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 		self.assertEqual(self.payloads[0]["sources"], [{"source": "usp_expenses"}])
 
 	def test_ambiguous_account_numbers_are_not_seeded(self):
-		self.account_lookup.side_effect = lambda doctype, filters, **kwargs: ["Office A", "Office B"] if filters["account_number"] == "7600" else []
+		self.account_lookup.side_effect = (
+			lambda doctype, filters, **kwargs: ["Office A", "Office B"]
+			if filters["account_number"] == "7600"
+			else []
+		)
 		self.assertEqual(suggestions.ensure_account_suggestion_rules("Company"), [])
 		self.assertEqual(self.payloads, [])
 
 	def test_gwg_seed_follows_configured_policy_without_freezing_limits_or_creating_accounts(self):
-		self.settings.return_value = {"account_suggestion_gwg_limit": 1300, "account_suggestion_gwg_valid_from": "2024-01-01"}
-		self.account_lookup.side_effect = lambda doctype, filters, **kwargs: ["GWG - C"] if filters["account_number"] == "7021" else []
+		self.settings.return_value = {
+			"account_suggestion_gwg_limit": 1300,
+			"account_suggestion_gwg_valid_from": "2024-01-01",
+		}
+		self.account_lookup.side_effect = (
+			lambda doctype, filters, **kwargs: ["GWG - C"] if filters["account_number"] == "7021" else []
+		)
 		suggestions.ensure_account_suggestion_rules("Company")
 		self.assertEqual(self.payloads[0]["standard_key"], suggestions.GWG_STANDARD_KEY)
-		self.assertEqual({entry["source"] for entry in self.payloads[0]["sources"]}, {"ksw_ekr", "wko_accounting", "usp_gwg"})
+		self.assertEqual(
+			{entry["source"] for entry in self.payloads[0]["sources"]},
+			{"ksw_ekr", "wko_accounting", "usp_gwg"},
+		)
 		self.assertNotIn("max_value", self.payloads[0])
 		self.assertNotIn("valid_from", self.payloads[0])
 		self.assertNotIn("use_max_value", self.payloads[0])
@@ -492,23 +648,54 @@ class TestStandardAccountSuggestionRules(unittest.TestCase):
 
 class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 	def setUp(self):
-		self.company = FakeDocument(name="Company", default_currency="EUR", country="Austria", default_expense_account="Fallback")
-		self.item = FakeDocument(name="ITEM", item_name="Office item", item_group="Materials", description="", disabled=0,
-			is_stock_item=0, is_fixed_asset=0, brand=None, item_defaults=[
-				frappe._dict(company="Company", expense_account="Old", default_warehouse="Warehouse", income_account="Sales"),
-				frappe._dict(company="Other", expense_account="Other Expense", buying_cost_center="Other Center"),
-			])
+		self.company = FakeDocument(
+			name="Company", default_currency="EUR", country="Austria", default_expense_account="Fallback"
+		)
+		self.item = FakeDocument(
+			name="ITEM",
+			item_name="Office item",
+			item_group="Materials",
+			description="",
+			disabled=0,
+			is_stock_item=0,
+			is_fixed_asset=0,
+			brand=None,
+			item_defaults=[
+				frappe._dict(
+					company="Company",
+					expense_account="Old",
+					default_warehouse="Warehouse",
+					income_account="Sales",
+				),
+				frappe._dict(
+					company="Other", expense_account="Other Expense", buying_cost_center="Other Center"
+				),
+			],
+		)
 		self.group = FakeDocument(name="Materials", item_group_defaults=[])
 		self.target = FakeDocument(**dict(account()))
-		self.row = frappe._dict(name="ROW", item_code="ITEM", expense_account=self.target.name, is_fixed_asset=0)
-		self.invoice = FakeDocument(name="PINV", company="Company", docstatus=0, posting_date="2026-10-07", tax_category=None,
-			supplier_address=None, items=[self.row])
+		self.row = frappe._dict(
+			name="ROW", item_code="ITEM", expense_account=self.target.name, is_fixed_asset=0
+		)
+		self.invoice = FakeDocument(
+			name="PINV",
+			company="Company",
+			docstatus=0,
+			posting_date="2026-10-07",
+			tax_category=None,
+			supplier_address=None,
+			items=[self.row],
+		)
 		self.documents = {
-			("Company", "Company"): self.company, ("Item", "ITEM"): self.item,
-			("Item Group", "Materials"): self.group, ("Account", self.target.name): self.target,
+			("Company", "Company"): self.company,
+			("Item", "ITEM"): self.item,
+			("Item Group", "Materials"): self.group,
+			("Account", self.target.name): self.target,
 			("Purchase Invoice", "PINV"): self.invoice,
 		}
-		self.get_doc = self.enterContext(patch.object(frappe, "get_doc", side_effect=lambda doctype, name: self.documents[(doctype, name)]))
+		self.get_doc = self.enterContext(
+			patch.object(frappe, "get_doc", side_effect=lambda doctype, name: self.documents[(doctype, name)])
+		)
 		self.db = self.enterContext(patch.object(frappe, "db", new=Mock()))
 		self.db.exists.side_effect = lambda doctype, name: doctype == "Item" and name == "ITEM"
 		self.permission = self.enterContext(patch.object(frappe, "has_permission", return_value=True))
@@ -516,14 +703,42 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 		self.enterContext(patch.object(frappe, "throw", side_effect=frappe.ValidationError))
 
 	def context(self, **values):
-		return {"doctype": "Purchase Invoice", "company": "Company", "docname": "PINV", "item_code": "ITEM", "row_name": "ROW", "posting_date": "2026-10-07", **values}
+		return {
+			"doctype": "Purchase Invoice",
+			"company": "Company",
+			"docname": "PINV",
+			"item_code": "ITEM",
+			"row_name": "ROW",
+			"posting_date": "2026-10-07",
+			**values,
+		}
 
 	def remember(self):
 		return suggestion_api.remember_account_suggestion("Company", "ITEM", self.target.name, "PINV", "ROW")
 
+	def test_whitelisted_suggestion_accepts_both_json_strings_and_objects(self):
+		context, answers = self.context(), {"usage": "consumption"}
+		for encode in (lambda value: value, json.dumps):
+			with (
+				self.subTest(encode=encode),
+				patch.object(suggestion_api, "suggest_accounts", return_value={}) as suggest,
+			):
+				suggestion_api.get_account_suggestion(encode(context), encode(answers))
+				self.assertEqual(suggest.call_args.args[0]["company"], self.company.name)
+				self.assertEqual(suggest.call_args.args[1]["usage"], "consumption")
+
+	def test_whitelisted_suggestion_rejects_non_object_payloads(self):
+		for value in ([], 1, True, "[]", "false", "malformed JSON"):
+			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+				suggestion_api.get_account_suggestion(value)
+			with self.subTest(answers=value), self.assertRaises(frappe.ValidationError):
+				suggestion_api.get_account_suggestion(self.context(), value)
+
 	def test_context_uses_actual_company_and_item_flags(self):
 		self.item.is_stock_item = 1
-		prepared = suggestion_api._prepare_context(self.context(is_stock_item=0, company_currency="USD", _defaults={"item": "Bogus"}))
+		prepared = suggestion_api._prepare_context(
+			self.context(is_stock_item=0, company_currency="USD", _defaults={"item": "Bogus"})
+		)
 		self.assertTrue(prepared["is_stock_item"])
 		self.assertEqual(prepared["company_currency"], "EUR")
 		self.assertEqual(prepared["_defaults"]["item"], "Old")
@@ -535,23 +750,37 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 		self.item.brand = "Brand"
 		self.company.stock_adjustment_account = "Stock expense"
 		prepared = suggestion_api._prepare_context(self.context())
-		self.assertEqual(prepared["_defaults"], {"company": "Stock expense", "item": "Old", "item_group": None})
+		self.assertEqual(
+			prepared["_defaults"], {"company": "Stock expense", "item": "Old", "item_group": None}
+		)
 		self.assertNotIn(("Brand", "Brand"), [call.args for call in self.get_doc.call_args_list])
 
 	def test_new_and_changed_item_group_defaults_use_readable_selected_group(self):
-		new_group = FakeDocument(name="New Group", item_group_defaults=[frappe._dict(company="Company", expense_account=self.target.name)])
+		new_group = FakeDocument(
+			name="New Group",
+			item_group_defaults=[frappe._dict(company="Company", expense_account=self.target.name)],
+		)
 		self.documents[("Item Group", "New Group")] = new_group
 		for values in ({"docname": None, "item_code": None}, {"docname": "ITEM", "item_code": "ITEM"}):
 			with self.subTest(values=values):
-				prepared = suggestion_api._prepare_context(self.context(doctype="Item", item_group="New Group", **values))
+				prepared = suggestion_api._prepare_context(
+					self.context(doctype="Item", item_group="New Group", **values)
+				)
 				self.assertEqual(prepared["item_group"], "New Group")
 				self.assertEqual(prepared["_defaults"]["item_group"], self.target.name)
 		new_group.denied.add("read")
 		with self.assertRaises(frappe.PermissionError):
-			suggestion_api._prepare_context(self.context(doctype="Item", docname="ITEM", item_group="New Group"))
+			suggestion_api._prepare_context(
+				self.context(doctype="Item", docname="ITEM", item_group="New Group")
+			)
 
 	def test_company_item_and_invoice_permissions_are_required(self):
-		for document, permission in ((self.company, "read"), (self.item, "read"), (self.invoice, "write"), (self.invoice, "read")):
+		for document, permission in (
+			(self.company, "read"),
+			(self.item, "read"),
+			(self.invoice, "write"),
+			(self.invoice, "read"),
+		):
 			with self.subTest(document=document.name, permission=permission):
 				document.denied.add(permission)
 				with self.assertRaises(frappe.PermissionError):
@@ -628,7 +857,12 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 		self.item.save.assert_not_called()
 
 	def test_group_disabled_tax_and_wrong_root_accounts_cannot_be_remembered(self):
-		for field, value in (("disabled", 1), ("is_group", 1), ("account_type", "Tax"), ("root_type", "Income")):
+		for field, value in (
+			("disabled", 1),
+			("is_group", 1),
+			("account_type", "Tax"),
+			("root_type", "Income"),
+		):
 			with self.subTest(field=field):
 				old = getattr(self.target, field)
 				setattr(self.target, field, value)
@@ -673,14 +907,21 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 				self.item.is_stock_item = 1
 				self.item.is_fixed_asset = 0
 				self.item.disabled = 0
-				self.item.reload.side_effect = lambda field=field, value=value: setattr(self.item, field, value)
+				self.item.reload.side_effect = lambda field=field, value=value: setattr(
+					self.item, field, value
+				)
 				with self.assertRaises(frappe.ValidationError):
 					self.stock_remember()
 		self.item.save.assert_not_called()
 
 	def test_stock_consumption_save_requires_company_item_and_account_permissions(self):
 		self.item.is_stock_item = 1
-		for document, permission in ((self.company, "read"), (self.item, "read"), (self.item, "write"), (self.target, "read")):
+		for document, permission in (
+			(self.company, "read"),
+			(self.item, "read"),
+			(self.item, "write"),
+			(self.target, "read"),
+		):
 			with self.subTest(document=document.name, permission=permission):
 				document.denied.add(permission)
 				with self.assertRaises(frappe.PermissionError):
@@ -690,8 +931,13 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 
 	def test_stock_consumption_save_rejects_foreign_tax_disabled_and_inventory_accounts(self):
 		self.item.is_stock_item = 1
-		for field, value in (("company", "Other"), ("disabled", 1), ("is_group", 1), ("root_type", "Income"),
-			*(("account_type", value) for value in suggestions.INELIGIBLE_ACCOUNT_TYPES)):
+		for field, value in (
+			("company", "Other"),
+			("disabled", 1),
+			("is_group", 1),
+			("root_type", "Income"),
+			*(("account_type", value) for value in suggestions.INELIGIBLE_ACCOUNT_TYPES),
+		):
 			with self.subTest(field=field, value=value):
 				old = getattr(self.target, field)
 				setattr(self.target, field, value)
@@ -705,13 +951,27 @@ class TestAccountSuggestionRuleValidation(unittest.TestCase):
 	def setUp(self):
 		self.enterContext(patch.object(frappe, "throw", side_effect=frappe.ValidationError))
 		self.enterContext(patch.object(rule_controller, "_", side_effect=lambda value: value))
-		self.doc = FakeDocument(company="Company", account="Expense", use_min_value=1, min_value=0,
-			use_max_value=1, max_value=100, standard_key=" seed ", doctype="Account Suggestion Rule", name="RULE")
+		self.doc = FakeDocument(
+			company="Company",
+			account="Expense",
+			use_min_value=1,
+			min_value=0,
+			use_max_value=1,
+			max_value=100,
+			standard_key=" seed ",
+			doctype="Account Suggestion Rule",
+			name="RULE",
+		)
 
 	def test_enabled_value_limits_validate_zero_finite_nonnegative_and_order(self):
 		validate = rule_controller.AccountSuggestionRule._validate_value_range
 		validate(self.doc)
-		for field, value in (("min_value", -1), ("max_value", "NaN"), ("max_value", "Infinity"), ("min_value", 101)):
+		for field, value in (
+			("min_value", -1),
+			("max_value", "NaN"),
+			("max_value", "Infinity"),
+			("min_value", 101),
+		):
 			with self.subTest(field=field, value=value), self.assertRaises(frappe.ValidationError):
 				old = getattr(self.doc, field)
 				setattr(self.doc, field, value)
@@ -733,8 +993,13 @@ class TestAccountSuggestionRuleValidation(unittest.TestCase):
 		lookup.return_value = account()
 		validate = rule_controller.AccountSuggestionRule._validate_expense_account
 		validate(self.doc)
-		for field, value in (("company", "Other"), ("disabled", 1), ("is_group", 1), ("root_type", "Income"),
-			*( ("account_type", value) for value in suggestions.INELIGIBLE_ACCOUNT_TYPES )):
+		for field, value in (
+			("company", "Other"),
+			("disabled", 1),
+			("is_group", 1),
+			("root_type", "Income"),
+			*(("account_type", value) for value in suggestions.INELIGIBLE_ACCOUNT_TYPES),
+		):
 			with self.subTest(field=field, value=value), self.assertRaises(frappe.ValidationError):
 				lookup.return_value = account()
 				lookup.return_value[field] = value

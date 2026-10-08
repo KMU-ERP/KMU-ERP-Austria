@@ -14,21 +14,32 @@ from kmu_erp_austria.setup import tax_templates
 class RuleDocument(frappe._dict):
 	def __init__(self, values):
 		super().__init__(values)
-		self.meta = SimpleNamespace(get_custom_fields=lambda: [])
+		self.meta = SimpleNamespace(get_custom_fields=self.get_custom_fields)
 		self.insert = Mock()
 		self.save = Mock()
 		self.db_insert = Mock()
+
+	def get_custom_fields(self):
+		return []
 
 
 class TaxRuleNamingTestCase(unittest.TestCase):
 	def setUp(self):
 		self.company = "Austrian Company"
-		self.abbreviations = {self.company: "KEA", "Other Austrian Company": "OTHER", "Company Without Abbreviation": None}
+		self.abbreviations = {
+			self.company: "KEA",
+			"Other Austrian Company": "OTHER",
+			"Company Without Abbreviation": None,
+		}
 		self.framework = self.enterContext(patch.object(tax_templates, "frappe"))
 		self.enterContext(patch("frappe.model.naming.frappe", self.framework))
-		self.native_name = self.enterContext(patch.object(
-			tax_templates, "append_number_if_name_exists", wraps=append_number_if_name_exists,
-		))
+		self.native_name = self.enterContext(
+			patch.object(
+				tax_templates,
+				"append_number_if_name_exists",
+				wraps=append_number_if_name_exists,
+			)
+		)
 		self.framework.get_cached_value.side_effect = self.cached_value
 		self.framework.db.get_value.side_effect = self.get_value
 		self.framework.db.exists.side_effect = self.exists
@@ -36,14 +47,22 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 		self.framework.db.sql.side_effect = self.select_names
 		self.framework.get_all.side_effect = self.get_all
 		self.framework.get_doc.side_effect = self.get_doc
-		self.native_rename = self.enterContext(patch.object(
-			tax_templates, "rename_doc", autospec=True, side_effect=self.rename_doc,
-		))
+		self.native_rename = self.enterContext(
+			patch.object(
+				tax_templates,
+				"rename_doc",
+				autospec=True,
+				side_effect=self.rename_doc,
+			)
+		)
 		self.rules = {}
 		self.created = []
 		self.template_titles = {
 			(f"{tax_type} Taxes and Charges Template", f"{tpl['title']} - KEA"): tpl["title"]
-			for tax_type, templates in (("Sales", tax_templates.AT_SALES_TEMPLATES), ("Purchase", tax_templates.AT_PURCHASE_TEMPLATES))
+			for tax_type, templates in (
+				("Sales", tax_templates.AT_SALES_TEMPLATES),
+				("Purchase", tax_templates.AT_PURCHASE_TEMPLATES),
+			)
 			for tpl in templates
 		}
 
@@ -64,14 +83,20 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 	def select_names(self, query, regex):
 		# The real Frappe collision helper performs this read-only SELECT.
 		self.assertTrue(query.lstrip().upper().startswith("SELECT"))
-		names = sorted((name for name in self.rules if re.fullmatch(regex, name)),
-			key=lambda name: (len(name), name), reverse=True)
+		names = sorted(
+			(name for name in self.rules if re.fullmatch(regex, name)),
+			key=lambda name: (len(name), name),
+			reverse=True,
+		)
 		return [(name,) for name in names[:1]]
 
 	def get_all(self, doctype, *, filters, fields):
 		self.assertEqual(doctype, "Tax Rule")
-		return [frappe._dict({field: doc.get(field) for field in fields}) for doc in self.rules.values()
-			if all(doc.get(field) == value for field, value in filters.items())]
+		return [
+			frappe._dict({field: doc.get(field) for field in fields})
+			for doc in self.rules.values()
+			if all(doc.get(field) == value for field, value in filters.items())
+		]
 
 	def get_doc(self, doctype_or_values, name=None):
 		if isinstance(doctype_or_values, str):
@@ -100,15 +125,32 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 		self.rules[new] = doc
 		return new
 
-	def rule(self, *, name="ACC-TAX-RULE-2026-00001", company=None, tax_type="Sales",
-		category="AT Verkauf", template="AT Verkauf - KEA", **values):
+	def rule(
+		self,
+		*,
+		name="ACC-TAX-RULE-2026-00001",
+		company=None,
+		tax_type="Sales",
+		category="AT Verkauf",
+		template="AT Verkauf - KEA",
+		**values,
+	):
 		field = "sales_tax_template" if tax_type == "Sales" else "purchase_tax_template"
-		doc = RuleDocument({
-			"doctype": "Tax Rule", "name": name, "company": company or self.company,
-			"tax_type": tax_type, "tax_category": category, "priority": 1,
-			"use_for_shopping_cart": 0, "from_date": None, "to_date": None,
-			**{field: template}, **values,
-		})
+		doc = RuleDocument(
+			{
+				"doctype": "Tax Rule",
+				"name": name,
+				"company": company or self.company,
+				"tax_type": tax_type,
+				"tax_category": category,
+				"priority": 1,
+				"use_for_shopping_cart": 0,
+				"from_date": None,
+				"to_date": None,
+				**{field: template},
+				**values,
+			}
+		)
 		self.rules[name] = doc
 		return doc
 
@@ -118,15 +160,22 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 
 class TestReadableNativeTaxRuleCreation(TaxRuleNamingTestCase):
 	def test_every_category_uses_company_suffix_and_native_set_name(self):
-		for tax_type, templates in (("Sales", tax_templates.AT_SALES_TEMPLATES), ("Purchase", tax_templates.AT_PURCHASE_TEMPLATES)):
+		for tax_type, templates in (
+			("Sales", tax_templates.AT_SALES_TEMPLATES),
+			("Purchase", tax_templates.AT_PURCHASE_TEMPLATES),
+		):
 			for template in templates:
 				category = template["tax_category"]
 				with self.subTest(category=category):
-					name = tax_templates._create_tax_rule(self.company, tax_type, category, f"{category} - KEA")
+					name = tax_templates._create_tax_rule(
+						self.company, tax_type, category, f"{category} - KEA"
+					)
 					self.assertEqual(name, f"{category} - KEA")
 					doc = self.rules[name]
 					doc.insert.assert_called_once_with(ignore_permissions=True, set_name=name)
-					self.assertEqual((doc.company, doc.tax_category, doc.tax_type), (self.company, category, tax_type))
+					self.assertEqual(
+						(doc.company, doc.tax_category, doc.tax_type), (self.company, category, tax_type)
+					)
 					self.assertEqual((doc.priority, doc.use_for_shopping_cart), (1, 0))
 					self.assertFalse(any(doc.get(field) for field in tax_templates.TAX_RULE_FILTER_FIELDS))
 					self.assertFalse(doc.from_date or doc.to_date)
@@ -149,7 +198,9 @@ class TestReadableNativeTaxRuleCreation(TaxRuleNamingTestCase):
 		self.native_name.assert_called_once_with("Tax Rule", name)
 
 	def test_real_native_collision_helper_preserves_occupied_name_and_selects_suffix(self):
-		occupied = self.rule(name="AT Verkauf - KEA", company="Other Austrian Company", category="Other category")
+		occupied = self.rule(
+			name="AT Verkauf - KEA", company="Other Austrian Company", category="Other category"
+		)
 		self.rule(name="AT Verkauf - KEA-9", company="Other Austrian Company", category="Other category")
 		name = self.create_sales_rule()
 		self.assertEqual(name, "AT Verkauf - KEA-10")
@@ -170,8 +221,10 @@ class TestReadableNativeTaxRuleCreation(TaxRuleNamingTestCase):
 class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 	def test_multiple_unrestricted_rules_keep_names_and_native_tie_order(self):
 		for extra_values in (
-			{"from_date": "2026-07-01"}, {"to_date": "2026-12-31"},
-			{"priority": 2}, {"name": "Custom unrestricted rule"},
+			{"from_date": "2026-07-01"},
+			{"to_date": "2026-12-31"},
+			{"priority": 2},
+			{"name": "Custom unrestricted rule"},
 		):
 			with self.subTest(extra_values=extra_values):
 				self.rules.clear()
@@ -225,7 +278,9 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 			with self.subTest(tax_type=tax_type):
 				self.rules.clear()
 				template = f"Custom {tax_type} template - KEA"
-				self.template_titles[(f"{tax_type} Taxes and Charges Template", template)] = f"Custom {tax_type} template"
+				self.template_titles[(f"{tax_type} Taxes and Charges Template", template)] = (
+					f"Custom {tax_type} template"
+				)
 				doc = self.rule(tax_type=tax_type, category=category, template=template)
 				before = dict(doc)
 				self.assertIsNone(tax_templates._create_tax_rule(self.company, tax_type, category, template))
@@ -239,7 +294,9 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 		for tax_type, category in (("Sales", "AT Verkauf"), ("Purchase", "AT Einkauf")):
 			with self.subTest(tax_type=tax_type):
 				template = f"Custom {tax_type} template - KEA"
-				self.template_titles[(f"{tax_type} Taxes and Charges Template", template)] = f"Custom {tax_type} template"
+				self.template_titles[(f"{tax_type} Taxes and Charges Template", template)] = (
+					f"Custom {tax_type} template"
+				)
 				name = tax_templates._create_tax_rule(self.company, tax_type, category, template)
 				self.assertEqual(name, f"{category} - KEA")
 				field = "sales_tax_template" if tax_type == "Sales" else "purchase_tax_template"
@@ -258,7 +315,8 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 	def test_pristine_native_series_rules_are_renamed_for_all_nine_categories(self):
 		for index, (tax_type, template) in enumerate(
 			[("Sales", tpl) for tpl in tax_templates.AT_SALES_TEMPLATES]
-			+ [("Purchase", tpl) for tpl in tax_templates.AT_PURCHASE_TEMPLATES], start=1,
+			+ [("Purchase", tpl) for tpl in tax_templates.AT_PURCHASE_TEMPLATES],
+			start=1,
 		):
 			category = template["tax_category"]
 			old_name = f"ACC-TAX-RULE-2026-{index:05d}"
@@ -278,9 +336,13 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 
 	def test_dated_priority_shopping_cart_and_changed_template_rules_keep_original_names(self):
 		for field, value in (
-			("from_date", "2026-07-01"), ("to_date", "2026-12-31"),
-			("priority", 2), ("priority", 0), ("priority", None),
-			("use_for_shopping_cart", 1), ("sales_tax_template", "Custom sales template"),
+			("from_date", "2026-07-01"),
+			("to_date", "2026-12-31"),
+			("priority", 2),
+			("priority", 0),
+			("priority", None),
+			("use_for_shopping_cart", 1),
+			("sales_tax_template", "Custom sales template"),
 			("purchase_tax_template", "Additional custom purchase template"),
 		):
 			with self.subTest(field=field, value=value):
@@ -296,8 +358,14 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 		self.framework.db.commit.assert_not_called()
 
 	def test_custom_names_and_malformed_series_names_remain_unchanged(self):
-		for name in ("AT Verkauf - KEA", "My Austrian sales rule", "AT_Verkauf", "ACC-TAX-RULE-2026-1",
-			"ACC-TAX-RULE-2026-00001-custom", "acc-tax-rule-2026-00001"):
+		for name in (
+			"AT Verkauf - KEA",
+			"My Austrian sales rule",
+			"AT_Verkauf",
+			"ACC-TAX-RULE-2026-1",
+			"ACC-TAX-RULE-2026-00001-custom",
+			"acc-tax-rule-2026-00001",
+		):
 			with self.subTest(name=name):
 				self.rules.clear()
 				doc = self.rule(name=name)
@@ -323,7 +391,9 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 			with self.subTest(value=value):
 				self.rules.clear()
 				doc = self.rule(custom_scope=value)
-				doc.meta = SimpleNamespace(get_custom_fields=lambda: [SimpleNamespace(fieldname="custom_scope")])
+				doc.meta = SimpleNamespace(
+					get_custom_fields=lambda: [SimpleNamespace(fieldname="custom_scope")]
+				)
 				name = self.create_sales_rule()
 				if value:
 					self.assertIsNone(name)
@@ -335,13 +405,19 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 
 	def test_collision_during_rename_uses_native_suffix_without_merging_or_forcing(self):
 		original = self.rule()
-		occupied = self.rule(name="AT Verkauf - KEA", company="Other Austrian Company", category="Other category")
+		occupied = self.rule(
+			name="AT Verkauf - KEA", company="Other Austrian Company", category="Other category"
+		)
 		name = self.create_sales_rule()
 		self.assertEqual(name, "AT Verkauf - KEA-1")
 		self.assertIs(self.rules[name], original)
 		self.assertIs(self.rules["AT Verkauf - KEA"], occupied)
 		self.native_rename.assert_called_once_with(
-			"Tax Rule", "ACC-TAX-RULE-2026-00001", name, ignore_permissions=True, show_alert=False,
+			"Tax Rule",
+			"ACC-TAX-RULE-2026-00001",
+			name,
+			ignore_permissions=True,
+			show_alert=False,
 		)
 		self.assertIsNone(self.create_sales_rule())
 		self.assertEqual(self.native_rename.call_count, 1)
@@ -352,11 +428,23 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 		self.rule()
 		self.create_sales_rule()
 		query = self.framework.get_all.call_args_list[0]
-		self.assertEqual(query.kwargs["filters"], {
-			"company": self.company, "tax_type": "Sales", "tax_category": "AT Verkauf",
-		})
-		for field in (*tax_templates.TAX_RULE_FILTER_FIELDS, "from_date", "to_date", "priority",
-			"use_for_shopping_cart", "sales_tax_template", "purchase_tax_template"):
+		self.assertEqual(
+			query.kwargs["filters"],
+			{
+				"company": self.company,
+				"tax_type": "Sales",
+				"tax_category": "AT Verkauf",
+			},
+		)
+		for field in (
+			*tax_templates.TAX_RULE_FILTER_FIELDS,
+			"from_date",
+			"to_date",
+			"priority",
+			"use_for_shopping_cart",
+			"sales_tax_template",
+			"purchase_tax_template",
+		):
 			self.assertIn(field, query.kwargs["fields"])
 		shared_query = self.framework.get_all.call_args_list[1]
 		self.assertEqual(shared_query.kwargs["filters"], {"tax_type": "Sales", "tax_category": "AT Verkauf"})

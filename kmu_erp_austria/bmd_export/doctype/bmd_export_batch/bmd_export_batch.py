@@ -5,8 +5,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now, now_datetime
-
+from frappe.utils import get_datetime, now, now_datetime
 
 STATUS_TRANSITIONS = {
 	"Draft": {"Validating"},
@@ -18,6 +17,7 @@ STATUS_TRANSITIONS = {
 	"Completed": {"Superseded"},
 	"Superseded": set(),
 }
+REQUEST_AUDIT_FIELDS = ("requested_by", "requested_at")
 
 IMMUTABLE_AFTER_COMPLETION = {
 	"company",
@@ -69,6 +69,15 @@ class BMDExportBatch(Document):
 			previous = frappe.db.get_value(
 				self.doctype, self.name, ["status", *sorted(IMMUTABLE_AFTER_COMPLETION)], as_dict=True
 			)
+		if previous:
+			# Generation runs as the recorded requester. Even draft batches must
+			# retain the server-created identity and timestamp from before_insert.
+			for fieldname in REQUEST_AUDIT_FIELDS:
+				current_value, previous_value = self.get(fieldname), previous.get(fieldname)
+				if fieldname == "requested_at" and current_value and previous_value:
+					current_value, previous_value = get_datetime(current_value), get_datetime(previous_value)
+				if current_value != previous_value:
+					frappe.throw(_("The export requester and request time cannot be changed."))
 		if previous and previous.status != self.status:
 			if not self.flags.bmd_internal_transition:
 				frappe.throw(_("BMD batch status can only be changed by the export workflow."))
@@ -81,6 +90,10 @@ class BMDExportBatch(Document):
 				)
 		if previous and previous.status in {"Completed", "Superseded"}:
 			for fieldname in IMMUTABLE_AFTER_COMPLETION:
+				if fieldname in REQUEST_AUDIT_FIELDS:
+					# The unconditional guard above compares audit datetimes in
+					# their native form, including equivalent REST string values.
+					continue
 				if self.get(fieldname) != previous.get(fieldname):
 					frappe.throw(_("Completed BMD export batches are immutable."))
 
@@ -96,7 +109,7 @@ class BMDExportBatch(Document):
 				try:
 					json.loads(value)
 				except (TypeError, json.JSONDecodeError):
-					frappe.throw(_("{0} must contain valid JSON.").format(self.meta.get_label(fieldname)))
+					frappe.throw(_("{0} must contain valid JSON.").format(_(self.meta.get_label(fieldname))))
 
 	def transition(self, status: str, **values):
 		if status not in STATUS_TRANSITIONS:

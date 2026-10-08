@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 from erpnext.accounts.doctype.account.chart_of_accounts import chart_of_accounts
 
-
 CHART_PATH = Path(__file__).resolve().parents[1] / "data" / "at_standard_kontenplan.json"
 
 
@@ -25,8 +24,11 @@ class TestExcelAccountPlan(unittest.TestCase):
 	def setUpClass(cls):
 		cls.chart = json.loads(CHART_PATH.read_bytes())
 		cls.rows = list(account_rows(cls.chart["tree"]))
-		cls.numbered = {node["account_number"]: (name, node, parent)
-			for name, node, parent in cls.rows if node.get("account_number")}
+		cls.numbered = {
+			node["account_number"]: (name, node, parent)
+			for name, node, parent in cls.rows
+			if node.get("account_number")
+		}
 
 	def test_account_numbers_are_unique_and_excel_exceptions_are_preserved(self):
 		numbers = [node["account_number"] for _, node, _ in self.rows if node.get("account_number")]
@@ -42,12 +44,15 @@ class TestExcelAccountPlan(unittest.TestCase):
 
 	def test_only_root_groups_are_unnumbered_and_all_text_is_trimmed(self):
 		self.assertEqual(self.chart["country_code"], "at")
-		unnumbered = [(name, node, parent) for name, node, parent in self.rows if not node.get("account_number")]
+		unnumbered = [
+			(name, node, parent) for name, node, parent in self.rows if not node.get("account_number")
+		]
 		self.assertEqual(len(unnumbered), 12)
 		for name, node, parent in unnumbered:
 			self.assertIsNone(parent, name)
 			self.assertEqual(node["is_group"], 1, name)
 		self.assertNotIn("VAT", {name for name, _, _ in self.rows})
+
 		def check_strings(value):
 			if isinstance(value, dict):
 				for key, child in value.items():
@@ -55,13 +60,19 @@ class TestExcelAccountPlan(unittest.TestCase):
 					check_strings(child)
 			elif isinstance(value, str):
 				self.assertEqual(value, value.strip())
+
 		check_strings(self.chart)
 
 	def test_class_eight_has_separate_income_expense_and_equity_roots(self):
-		class_eight = [(name, node, parent) for name, node, parent in self.rows
-			if str(node.get("account_number", "")).startswith("8")]
-		self.assertEqual(Counter(node["root_type"] for _, node, _ in class_eight),
-			{"Income": 52, "Expense": 39, "Equity": 9})
+		class_eight = [
+			(name, node, parent)
+			for name, node, parent in self.rows
+			if str(node.get("account_number", "")).startswith("8")
+		]
+		self.assertEqual(
+			Counter(node["root_type"] for _, node, _ in class_eight),
+			{"Income": 52, "Expense": 39, "Equity": 9},
+		)
 		for name, node, parent in class_eight:
 			root = self.chart["tree"][parent]
 			self.assertEqual(root["root_type"], node["root_type"], name)
@@ -80,15 +91,22 @@ class TestExcelAccountPlan(unittest.TestCase):
 
 	def test_native_create_charts_inherits_root_and_report_types_for_every_account(self):
 		inserted = {}
+
 		class NativeAccount:
 			def __init__(self, values):
 				self.values = values
 				self.flags = SimpleNamespace()
-				self.name = " - ".join(filter(None, (values["account_number"], values["account_name"], "TEST")))
+				self.name = " - ".join(
+					part for part in (values["account_number"], values["account_name"], "TEST") if part
+				)
+
 			def insert(self):
 				inserted[self.name] = self.values
-		with patch.object(chart_of_accounts, "frappe") as frappe_mock, \
-			patch.object(chart_of_accounts, "rebuild_tree") as rebuild:
+
+		with (
+			patch.object(chart_of_accounts, "frappe") as frappe_mock,
+			patch.object(chart_of_accounts, "rebuild_tree") as rebuild,
+		):
 			frappe_mock.local.flags = SimpleNamespace(allow_unverified_charts=False)
 			frappe_mock.get_doc.side_effect = NativeAccount
 			chart_of_accounts.create_charts("Excel Chart Test", custom_chart=self.chart["tree"])
@@ -100,8 +118,10 @@ class TestExcelAccountPlan(unittest.TestCase):
 		for row in inserted.values():
 			self.assertEqual(row["company"], "Excel Chart Test")
 			self.assertEqual(row["account_currency"], "EUR")
-			self.assertEqual(row["report_type"], "Profit and Loss"
-				if row["root_type"] in ("Income", "Expense") else "Balance Sheet")
+			self.assertEqual(
+				row["report_type"],
+				"Profit and Loss" if row["root_type"] in ("Income", "Expense") else "Balance Sheet",
+			)
 			if row["parent_account"]:
 				parent = inserted[row["parent_account"]]
 				self.assertEqual(parent["is_group"], 1)

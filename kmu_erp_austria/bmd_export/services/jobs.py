@@ -90,9 +90,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 	batch = frappe.get_doc("BMD Export Batch", batch_name)
 	require_batch(batch)
 	if batch.status not in {"Draft", "Invalid", "Ready", "Failed"}:
-		frappe.throw(
-			_("Batch {0} cannot be validated in status {1}.").format(batch.name, _(batch.status))
-		)
+		frappe.throw(_("Batch {0} cannot be validated in status {1}.").format(batch.name, _(batch.status)))
 	batch.transition("Validating", progress=0, error_message="")
 	batch.account_preview_json = "[]"
 	_clear_items(batch.name)
@@ -121,7 +119,6 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 		errors = [_error(exc)]
 		batch.validation_log = canonical_json(errors)
 		batch.transition("Invalid", progress=100, error_message=str(exc))
-		frappe.db.commit()
 		return {"batch": batch.name, "status": batch.status, "errors": errors, "voucher_count": 0}
 	used_names: set[str] = {settings.csv_filename.casefold()}
 	used_mappings: set[str] = set()
@@ -163,9 +160,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 			)
 		except Exception as exc:
 			issues = exc.errors if isinstance(exc, InvoiceValidationErrors) else [_error(exc)]
-			invoice_errors = [
-				{"voucher_type": doctype, "voucher_name": name, **issue} for issue in issues
-			]
+			invoice_errors = [{"voucher_type": doctype, "voucher_name": name, **issue} for issue in issues]
 			errors.extend(invoice_errors)
 			posting_date = frappe.db.get_value(doctype, name, "posting_date")
 			_insert_item(
@@ -183,9 +178,7 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 		_progress(batch, (index / max(len(vouchers), 1)) * 100)
 
 	if not vouchers:
-		errors.append(
-			{"code": "NO_VOUCHERS", "message": _("No unexported invoices match the selection.")}
-		)
+		errors.append({"code": "NO_VOUCHERS", "message": _("No unexported invoices match the selection.")})
 	booking_line_count = sum(sum(row.get("satzart") == 0 for row in export.rows) for export in exports)
 	if booking_line_count > int(settings.max_booking_rows):
 		errors.append(
@@ -199,14 +192,12 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 
 	batch.settings_snapshot_json = canonical_json(settings_snapshot(settings, profile))
 	batch.mapping_snapshot_json = canonical_json(mapping_snapshot(used_mappings))
-	batch.account_preview_json = canonical_json([
-		entry for export in exports for entry in export.account_preview
-	])
+	batch.account_preview_json = canonical_json(
+		[entry for export in exports for entry in export.account_preview]
+	)
 	batch.validation_log = canonical_json(errors)
 	batch.booking_line_count = booking_line_count
-	batch.document_line_count = sum(
-		sum(row.get("satzart") == 5 for row in export.rows) for export in exports
-	)
+	batch.document_line_count = sum(sum(row.get("satzart") == 5 for row in export.rows) for export in exports)
 	batch.document_count = sum(len(export.attachments) for export in exports)
 	batch.net_total = sum((export.net_total for export in exports), ZERO)
 	batch.tax_total = sum((export.tax_total for export in exports), ZERO)
@@ -220,7 +211,6 @@ def validate_batch(batch_name: str, *, allow_reexport: bool = False) -> dict:
 	batch.transition(
 		"Invalid" if errors else "Ready", progress=100, error_message=_validation_message(errors)
 	)
-	frappe.db.commit()
 	return {"batch": batch.name, "status": batch.status, "errors": errors, "voucher_count": len(vouchers)}
 
 
@@ -273,17 +263,26 @@ def _current_exports(batch, settings, profile):
 
 
 def generate_batch(batch_name: str) -> None:
-	batch = frappe.get_doc("BMD Export Batch", batch_name)
-	request_user = batch.requested_by
 	original_user = frappe.session.user
-	lock = frappe.cache.lock(f"bmd-export:{batch.name}", timeout=3700, blocking_timeout=1)
+	lock = frappe.cache.lock(f"bmd-export:{batch_name}", timeout=3700, blocking_timeout=1)
 	acquired = False
 	try:
 		acquired = lock.acquire(blocking=True)
 		if not acquired:
-			raise RuntimeError(_("BMD batch {0} is already being generated.").format(batch.name))
-		frappe.set_user(request_user)
-		batch = frappe.get_doc("BMD Export Batch", batch_name)
+			raise RuntimeError(_("BMD batch {0} is already being generated.").format(batch_name))
+		# A locking read sees the latest committed state even under MariaDB's
+		# REPEATABLE READ isolation, rather than an older transaction snapshot.
+		batch = frappe.get_doc("BMD Export Batch", batch_name, for_update=True)
+		request_user = batch.requested_by
+		if (
+			not request_user
+			or request_user == "Guest"
+			or not frappe.db.get_value("User", request_user, "enabled")
+		):
+			frappe.throw(_("The user who requested this export is no longer active."), frappe.PermissionError)
+		# The controller makes requested_by immutable; export permissions are checked
+		# again as that active requester, never as a username supplied by the job caller.
+		frappe.set_user(request_user)  # nosemgrep: frappe-setuser
 		require_batch(batch)
 		if batch.status != "Generating":
 			raise ValueError(_("Batch {0} is not in Generating status.").format(batch.name))
@@ -311,8 +310,14 @@ def generate_batch(batch_name: str) -> None:
 			old_batch = frappe.get_doc("BMD Export Batch", batch.supersedes)
 			if old_batch.status == "Completed":
 				old_batch.transition("Superseded")
-		frappe.db.commit()
+		# Make artifacts and Completed state durable before releasing the Redis
+		# lock; otherwise another worker can read the old Generating state.
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
 	except Exception as exc:
+		# A worker that never acquired the lock must not overwrite the active
+		# worker's status or audit log when it reports lock contention.
+		if not acquired:
+			raise
 		frappe.db.rollback()
 		try:
 			batch = frappe.get_doc("BMD Export Batch", batch_name)
@@ -322,11 +327,14 @@ def generate_batch(batch_name: str) -> None:
 					"Failed", error_message=_validation_message(errors), validation_log=canonical_json(errors)
 				)
 				_notify_status(batch)
+				# Persist the Failed audit state before re-raising: Frappe's worker
+				# rolls back the job transaction when an exception escapes.
 				frappe.db.commit()
 		except Exception:
 			frappe.log_error(traceback.format_exc(), f"BMD export batch {batch_name} failure")
 		raise
 	finally:
-		frappe.set_user(original_user)
+		# Restore only the session identity captured before the job's user switch.
+		frappe.set_user(original_user)  # nosemgrep: frappe-setuser
 		if acquired:
 			lock.release()

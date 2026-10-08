@@ -3,8 +3,9 @@ Automatically creates a letter head based on the selected company.
 Executed during app setup or changes on the current Company.
 """
 
-import frappe
 import click
+import frappe
+
 
 def import_letter_head():
 	companies = frappe.get_all("Company", pluck="name")
@@ -20,6 +21,7 @@ def import_letter_head():
 		if not doc.default_letter_head and not frappe.db.get_value("Letter Head", name, "disabled"):
 			doc.default_letter_head = name
 			doc.save(ignore_permissions=True)
+
 
 def _create_or_update_letter_head(company_name, previous_company=None, *, company=None) -> str:
 	"""
@@ -45,16 +47,23 @@ def _create_or_update_letter_head(company_name, previous_company=None, *, compan
 		custom = any(letter_head.get(field.fieldname) for field in letter_head.meta.get_custom_fields())
 		generated = getattr(frappe.local, "kmu_generated_letter_heads", None)
 		created_here = isinstance(generated, dict) and generated.get(letter_head_name) == (
-			letter_head.content, letter_head.footer,
+			letter_head.content,
+			letter_head.footer,
 		)
 		previous_matches = previous_company and (
 			letter_head.content == _build_letter_head(previous_company)
 			and letter_head.footer == _build_footer_html(previous_company)
 		)
 		if (
-			not (created_here or previous_matches) or letter_head.disabled or custom
-			or letter_head.source != "HTML" or letter_head.footer_source not in (None, "", "HTML")
-			or any(letter_head.get(field) for field in ("image", "footer_image", "header_script", "footer_script"))
+			not (created_here or previous_matches)
+			or letter_head.disabled
+			or custom
+			or letter_head.source != "HTML"
+			or letter_head.footer_source not in (None, "", "HTML")
+			or any(
+				letter_head.get(field)
+				for field in ("image", "footer_image", "header_script", "footer_script")
+			)
 		):
 			click.echo(f"  Preserving existing letter head '{letter_head_name}'.")
 			return letter_head_name
@@ -72,8 +81,9 @@ def _create_or_update_letter_head(company_name, previous_company=None, *, compan
 				"footer_source": "HTML",
 				"content": html_content,
 				"footer": footer_content,
-				"is_default": int(not frappe.db.exists("Letter Head", {"is_default": 1}))
-			})
+				"is_default": int(not frappe.db.exists("Letter Head", {"is_default": 1})),
+			}
+		)
 		letter_head.insert(ignore_permissions=True)
 		# The native before_insert defaults source to Image outside installation.
 		# Keep that lifecycle intact, then persist this generated HTML explicitly.
@@ -85,6 +95,7 @@ def _create_or_update_letter_head(company_name, previous_company=None, *, compan
 
 	return letter_head_name
 
+
 def _remember_generated_letter_head(doc):
 	# During the setup wizard the company's address is created after Company.
 	# Retain exact generated content only for this request so the subsequent
@@ -94,6 +105,7 @@ def _remember_generated_letter_head(doc):
 		values = {}
 		frappe.local.kmu_generated_letter_heads = values
 	values[doc.name] = (doc.content, doc.footer)
+
 
 def _build_letter_head(company) -> str:
 	"""
@@ -113,7 +125,7 @@ def _build_letter_head(company) -> str:
 			addr_lines.append(address.address_line1)
 		if address.address_line2:
 			addr_lines.append(address.address_line2)
-		city_line = " ".join(filter(None, [address.pincode, address.city]))
+		city_line = " ".join(part for part in (address.pincode, address.city) if part)
 		if city_line:
 			addr_lines.append(city_line)
 
@@ -157,6 +169,7 @@ def _build_letter_head(company) -> str:
   </tr>
 </table>
 """
+
 
 def _build_footer_html(company) -> str:
 	"""
@@ -209,6 +222,7 @@ def _build_footer_html(company) -> str:
 </table>
 """
 
+
 def _build_logo_html(company) -> str:
 	"""Returns the logo tag — image or initial fallback."""
 	if company.company_logo:
@@ -221,9 +235,10 @@ def _build_logo_html(company) -> str:
 	initial = company.company_name[0].upper()
 	return (
 		f'<div style="width:54px;height:54px;border:1px solid #e2e0da;'
-		'display:flex;align-items:center;justify-content:center;'
+		"display:flex;align-items:center;justify-content:center;"
 		f'font-size:20pt;font-weight:300;color:#2d4a3e;">{initial}</div>'
 	)
+
 
 def _get_company_address(company_name: str):
 	"""Fetches the primary address of the company."""
@@ -236,14 +251,14 @@ def _get_company_address(company_name: str):
 		return frappe.get_doc("Address", addr_name)
 	return None
 
+
 def _get_default_bank_account(company_name: str):
 	"""Fetches the default bank account of the company."""
-	bank_acc_name = frappe.db.get_value(
-		"Bank Account", {"company": company_name, "is_default": 1}, "name"
-	)
+	bank_acc_name = frappe.db.get_value("Bank Account", {"company": company_name, "is_default": 1}, "name")
 	if bank_acc_name:
 		return frappe.get_doc("Bank Account", bank_acc_name)
 	return None
+
 
 def before_company_save(doc, method=None):
 	"""Persist only a missing company-specific print choice in the native save."""

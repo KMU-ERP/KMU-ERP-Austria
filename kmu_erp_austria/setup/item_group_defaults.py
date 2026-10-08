@@ -19,13 +19,24 @@ TAX_CATEGORIES = (
 	"DE Einkauf",
 )
 STANDARD_ITEM_GROUPS = {
-	"All Item Groups", "Products", "Services", "Consumable", "Raw Material", "Sub Assemblies",
+	"All Item Groups",
+	"Products",
+	"Services",
+	"Consumable",
+	"Raw Material",
+	"Sub Assemblies",
 }
 LEGACY_AT_CATEGORIES = {"AT Verkauf", "AT Einkauf", "EU Waren Einkauf", "EU Dienstleistung Einkauf"}
+JSON_RESOURCES = {"item_groups.json", "item_group_legacy_defaults.json"}
 
 
 def _read_json(filename):
-	with open(frappe.get_app_path("kmu_erp_austria", "data", filename), encoding="utf-8") as source:
+	if filename not in JSON_RESOURCES:
+		raise ValueError("Unknown Item Group setup resource")
+	# Only allowlisted bundled resources can reach Frappe's app-path resolver.
+	with open(  # nosemgrep: frappe-security-file-traversal
+		frappe.get_app_path("kmu_erp_austria", "data", filename), encoding="utf-8"
+	) as source:
 		return json.load(source)
 
 
@@ -69,12 +80,14 @@ def ensure_item_groups():
 				doc.save(ignore_permissions=True)
 			continue
 
-		doc = frappe.get_doc({
-			"doctype": "Item Group",
-			"item_group_name": name,
-			"parent_item_group": parent_name,
-			"is_group": spec["is_group"],
-		})
+		doc = frappe.get_doc(
+			{
+				"doctype": "Item Group",
+				"item_group_name": name,
+				"parent_item_group": parent_name,
+				"is_group": spec["is_group"],
+			}
+		)
 		doc.insert(ignore_permissions=True)
 		group_names[name] = doc.name
 	return group_names
@@ -94,38 +107,58 @@ def _assign_defaults(company):
 	unresolved = []
 	legacy_defaults = {row["item_group"]: row for row in _read_json("item_group_legacy_defaults.json")}
 	path = frappe.get_app_path("kmu_erp_austria", "data", "item_group_defaults.csv")
-	with open(path, newline="", encoding="utf-8") as source:
+	# The CSV filename/app are constants; no request or document value forms its path.
+	with open(path, newline="", encoding="utf-8") as source:  # nosemgrep: frappe-security-file-traversal
 		for spec in csv.DictReader(source, delimiter=";"):
 			name = _existing_item_group(spec["Item Group"].strip())
 			if not name:
 				continue
 			doc = frappe.get_doc("Item Group", name)
 			legacy = legacy_defaults.get(spec["Item Group"], {})
-			titles = {category: spec.get(category, "").strip() for category in TAX_CATEGORIES if spec.get(category, "").strip()}
-			targets = {category: _target_template(company, category, title) for category, title in titles.items()}
+			titles = {
+				category: spec.get(category, "").strip()
+				for category in TAX_CATEGORIES
+				if spec.get(category, "").strip()
+			}
+			targets = {
+				category: _target_template(company, category, title) for category, title in titles.items()
+			}
 			for category, title in titles.items():
 				if not targets[category]:
-					click.echo(click.style(
-						f"  NOTE: '{company}' / '{name}' / '{category}': tax category or item tax template '{title}' is missing or disabled.",
-						fg="yellow",
-					))
+					click.echo(
+						click.style(
+							f"  NOTE: '{company}' / '{name}' / '{category}': tax category or item tax template '{title}' is missing or disabled.",
+							fg="yellow",
+						)
+					)
 			# Available business categories can be completed independently. Keep a
 			# working legacy choice until all of its replacements are available.
 			# An intentionally blank matrix for a mixed group is no replacement:
 			# existing articles can still inherit that group's legacy tax choice.
 			modified, blocked_categories = _remove_legacy_group_taxes(
-				doc, company, legacy, remove_pristine=bool(targets) and all(targets.values())
+				doc,
+				company,
+				legacy,
+				remove_pristine=bool(targets)
+				and all(targets.values())
 				and _can_replace_legacy_tax(doc, company, titles.items()),
 			)
 			if not targets:
 				for row in doc.get("taxes") or []:
 					category, template = row.get("tax_category"), row.get("item_tax_template")
-					if category in legacy.get("taxes", {}) and frappe.db.get_value("Item Tax Template", template, "company") == company:
-						unresolved.append({"item_group": name, "tax_category": category, "item_tax_template": template})
-						click.echo(click.style(
-							f"  NOTE: '{company}' / '{name}': legacy tax choice '{template}' preserved; no equivalent group replacement is configured. Review existing articles before removing it.",
-							fg="yellow",
-						))
+					if (
+						category in legacy.get("taxes", {})
+						and frappe.db.get_value("Item Tax Template", template, "company") == company
+					):
+						unresolved.append(
+							{"item_group": name, "tax_category": category, "item_tax_template": template}
+						)
+						click.echo(
+							click.style(
+								f"  NOTE: '{company}' / '{name}': legacy tax choice '{template}' preserved; no equivalent group replacement is configured. Review existing articles before removing it.",
+								fg="yellow",
+							)
+						)
 			modified |= _assign_accounts(doc, company, spec, legacy)
 			for category, title in titles.items():
 				if category in blocked_categories or not targets[category]:
@@ -145,11 +178,14 @@ def _assign_accounts(doc, company, spec, legacy):
 		return False
 	rows = [row for row in doc.get("item_group_defaults") or [] if row.get("company") == company]
 	if not rows:
-		doc.append("item_group_defaults", {
-			"company": company,
-			"income_account": income_account,
-			"expense_account": expense_account,
-		})
+		doc.append(
+			"item_group_defaults",
+			{
+				"company": company,
+				"income_account": income_account,
+				"expense_account": expense_account,
+			},
+		)
 		return True
 	# Only correct the former app's unmodified, demonstrably wrong 10% accounts
 	# for ordinary plant-based milk drinks. Other existing account choices remain.
@@ -169,29 +205,49 @@ def _assign_accounts(doc, company, spec, legacy):
 def _has_only_legacy_accounts(row, company, legacy):
 	if not legacy or _has_custom_values(row):
 		return False
-	for field, key in (("income_account", "income_account_number"), ("expense_account", "expense_account_number")):
+	for field, key in (
+		("income_account", "income_account_number"),
+		("expense_account", "expense_account_number"),
+	):
 		if row.get(field) != _get_account(company, legacy[key]):
 			return False
-	return not any(row.get(field) for field in (
-		"default_warehouse", "default_supplier", "default_inventory_account", "default_cogs_account",
-		"buying_cost_center", "selling_cost_center", "default_price_list", "default_discount_account",
-		"inventory_account_currency", "default_provisional_account", "purchase_expense_account",
-		"purchase_expense_contra_account", "expenses_added_to_stock_account",
-		"expenses_added_to_stock_contra_account", "deferred_expense_account", "deferred_revenue_account",
-	))
+	return not any(
+		row.get(field)
+		for field in (
+			"default_warehouse",
+			"default_supplier",
+			"default_inventory_account",
+			"default_cogs_account",
+			"buying_cost_center",
+			"selling_cost_center",
+			"default_price_list",
+			"default_discount_account",
+			"inventory_account_currency",
+			"default_provisional_account",
+			"purchase_expense_account",
+			"purchase_expense_contra_account",
+			"expenses_added_to_stock_account",
+			"expenses_added_to_stock_contra_account",
+			"deferred_expense_account",
+			"deferred_revenue_account",
+		)
+	)
 
 
 def _get_account(company, number):
-	return frappe.db.get_value("Account", {"company": company, "account_number": number, "is_group": 0, "disabled": 0}, "name")
+	return frappe.db.get_value(
+		"Account", {"company": company, "account_number": number, "is_group": 0, "disabled": 0}, "name"
+	)
 
 
 def _assign_tax(doc, company, category, title):
 	# ERPNext selects the first matching row. Never add competing per-company
 	# rows, including when an existing row has validity dates or rate limits.
 	for row in doc.get("taxes") or []:
-		if row.get("tax_category") == category and frappe.db.get_value(
-			"Item Tax Template", row.get("item_tax_template"), "company"
-		) == company:
+		if (
+			row.get("tax_category") == category
+			and frappe.db.get_value("Item Tax Template", row.get("item_tax_template"), "company") == company
+		):
 			return False
 	template = _target_template(company, category, title)
 	if not template:
@@ -201,7 +257,9 @@ def _assign_tax(doc, company, category, title):
 
 
 def _target_template(company, category, title):
-	if not frappe.db.exists("Tax Category", category) or frappe.db.get_value("Tax Category", category, "disabled"):
+	if not frappe.db.exists("Tax Category", category) or frappe.db.get_value(
+		"Tax Category", category, "disabled"
+	):
 		return None
 	return frappe.db.get_value(
 		"Item Tax Template", {"company": company, "title": title, "disabled": 0}, "name"
@@ -233,7 +291,9 @@ def _remove_legacy_group_taxes(doc, company, legacy, *, remove_pristine=True):
 	# Inspect the whole category before deleting any row: a later custom row
 	# must not become the first selectable legacy row after a partial cleanup.
 	for row, category, pristine in candidates:
-		category_blocked = bool(blocked & (LEGACY_AT_CATEGORIES if category == "Österreich" else {"DE OSS Verkauf"}))
+		category_blocked = bool(
+			blocked & (LEGACY_AT_CATEGORIES if category == "Österreich" else {"DE OSS Verkauf"})
+		)
 		if pristine and remove_pristine and not category_blocked:
 			doc.remove(row)
 			modified = True
@@ -241,15 +301,23 @@ def _remove_legacy_group_taxes(doc, company, legacy, *, remove_pristine=True):
 
 
 def _is_pristine_legacy_tax(row, template, category, *, require_output=True):
-	if _has_custom_values(row) or _has_custom_values(template) or template.get("disabled") or row.get("valid_from") or any(
-		Decimal(str(row.get(field) or 0)) != 0 for field in ("minimum_net_rate", "maximum_net_rate")
+	if (
+		_has_custom_values(row)
+		or _has_custom_values(template)
+		or template.get("disabled")
+		or row.get("valid_from")
+		or any(Decimal(str(row.get(field) or 0)) != 0 for field in ("minimum_net_rate", "maximum_net_rate"))
 	):
 		return False
 	try:
 		rate = Decimal(template.title.rsplit(" ", 1)[-1].removesuffix("%"))
 	except (ValueError, ArithmeticError):
 		return False
-	allowed_rates = {Decimal(0), Decimal(10), Decimal(13), Decimal(20)} if category == "Österreich" else {Decimal(0), Decimal(7), Decimal(19)}
+	allowed_rates = (
+		{Decimal(0), Decimal(10), Decimal(13), Decimal(20)}
+		if category == "Österreich"
+		else {Decimal(0), Decimal(7), Decimal(19)}
+	)
 	if rate not in allowed_rates:
 		return False
 	suffix = f"{int(rate):02d}"
@@ -263,7 +331,9 @@ def _is_pristine_legacy_tax(row, template, category, *, require_output=True):
 	for tax in template.get("taxes") or []:
 		if tax.get("not_applicable") or _has_custom_values(tax):
 			return False
-		account = frappe.db.get_value("Account", tax.get("tax_type"), ["account_number", "company"], as_dict=True)
+		account = frappe.db.get_value(
+			"Account", tax.get("tax_type"), ["account_number", "company"], as_dict=True
+		)
 		if not account or account.company != template.company or account.account_number not in allowed:
 			return False
 		expected_rate = rate if account.account_number in selected_accounts else Decimal(0)
@@ -305,9 +375,12 @@ def migrate_legacy_item_taxes(company):
 	for name in item_names:
 		doc = frappe.get_doc("Item", name)
 		modified = False
-		legacy_rows = [row for row in doc.get("taxes") or []
+		legacy_rows = [
+			row
+			for row in doc.get("taxes") or []
 			if row.get("tax_category") in {"Österreich", "Deutschland"}
-			and frappe.db.get_value("Item Tax Template", row.get("item_tax_template"), "company") == company]
+			and frappe.db.get_value("Item Tax Template", row.get("item_tax_template"), "company") == company
+		]
 		counts = Counter(row.get("tax_category") for row in legacy_rows)
 		for row in legacy_rows:
 			category, template_name = row.get("tax_category"), row.get("item_tax_template")
@@ -334,15 +407,23 @@ def _can_replace_legacy_tax(doc, company, targets):
 		template = _target_template(company, category, title)
 		if not template:
 			return False
-		rows = [row for row in doc.get("taxes") or []
+		rows = [
+			row
+			for row in doc.get("taxes") or []
 			if row.get("tax_category") == category
-			and frappe.db.get_value("Item Tax Template", row.get("item_tax_template"), "company") == company]
+			and frappe.db.get_value("Item Tax Template", row.get("item_tax_template"), "company") == company
+		]
 		# A custom or dated target is not a continuous equivalent of the old
 		# unrestricted choice. Preserve both configurations for explicit review.
-		if len(rows) > 1 or any(row.get("item_tax_template") != template
-			or row.get("valid_from") or _has_custom_values(row)
-			or any(Decimal(str(row.get(field) or 0)) != 0 for field in ("minimum_net_rate", "maximum_net_rate"))
-			for row in rows):
+		if len(rows) > 1 or any(
+			row.get("item_tax_template") != template
+			or row.get("valid_from")
+			or _has_custom_values(row)
+			or any(
+				Decimal(str(row.get(field) or 0)) != 0 for field in ("minimum_net_rate", "maximum_net_rate")
+			)
+			for row in rows
+		):
 			return False
 	return True
 
@@ -370,7 +451,12 @@ def _direct_legacy_tax_targets(item, row, template, category):
 		if goods and input_account and number:
 			targets.append(("EU Waren Einkauf", f"EU Erwerb {rate}"))
 		return targets
-	if template.title.startswith("DE MwSt ") and output_account and number and (goods or (publication and number == 7)):
+	if (
+		template.title.startswith("DE MwSt ")
+		and output_account
+		and number
+		and (goods or (publication and number == 7))
+	):
 		targets = [("DE OSS Verkauf", f"DE OSS {rate}")]
 		if input_account:
 			targets.append(("DE Einkauf", f"DE Einkauf {rate}"))

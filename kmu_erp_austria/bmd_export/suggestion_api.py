@@ -5,7 +5,11 @@ from frappe import _
 from frappe.utils import cint, getdate, nowdate
 
 from kmu_erp_austria.bmd_export.services.account_suggestions import (
-	CATEGORIES, INELIGIBLE_ACCOUNT_TYPES, USAGES, money_value, suggest_accounts,
+	CATEGORIES,
+	INELIGIBLE_ACCOUNT_TYPES,
+	USAGES,
+	money_value,
+	suggest_accounts,
 )
 
 
@@ -36,7 +40,11 @@ def _expense_account(company: str, account_name: str):
 		frappe.throw(_("Expense Account belongs to another company."))
 	if account.disabled or account.is_group:
 		frappe.throw(_("Expense Account must be an active individual account."))
-	if account.root_type != "Expense" or account.report_type != "Profit and Loss" or account.account_type in INELIGIBLE_ACCOUNT_TYPES:
+	if (
+		account.root_type != "Expense"
+		or account.report_type != "Profit and Loss"
+		or account.account_type in INELIGIBLE_ACCOUNT_TYPES
+	):
 		frappe.throw(_("Choose an expense account rather than a tax or inventory account."))
 	return account
 
@@ -48,10 +56,14 @@ def _company_default(rows, company: str) -> str | None:
 def _read_defaults(item, company_doc, context: dict | None = None) -> dict:
 	context = context or {}
 	stock = bool(context.get("is_stock_item"))
-	defaults = {"company": company_doc.get("stock_adjustment_account" if stock else "default_expense_account")}
+	defaults = {
+		"company": company_doc.get("stock_adjustment_account" if stock else "default_expense_account")
+	}
 	if item:
 		defaults["item"] = _company_default(item.get("item_defaults"), company_doc.name)
-	group_name = context.get("item_group") if "item_group" in context else (item.get("item_group") if item else None)
+	group_name = (
+		context.get("item_group") if "item_group" in context else (item.get("item_group") if item else None)
+	)
 	if group_name:
 		group = frappe.get_doc("Item Group", group_name)
 		group.check_permission("read")
@@ -90,7 +102,9 @@ def _prepare_context(context: dict) -> dict:
 					context["country"] = address.country
 		else:
 			frappe.has_permission("Purchase Invoice", ptype="create", throw=True)
-	item_name = context.get("docname") if doctype == "Item" and context.get("docname") else context.get("item_code")
+	item_name = (
+		context.get("docname") if doctype == "Item" and context.get("docname") else context.get("item_code")
+	)
 	item = None
 	if item_name and frappe.db.exists("Item", item_name):
 		item = frappe.get_doc("Item", item_name)
@@ -132,8 +146,10 @@ def _prepare_context(context: dict) -> dict:
 
 def _validate_answers(answers: dict) -> dict:
 	choices = {
-		"usage": set(USAGES), "category": set(CATEGORIES),
-		"long_term": {"yes", "no", "unknown"}, "vat_deductible": {"yes", "no", "unknown"},
+		"usage": set(USAGES),
+		"category": set(CATEGORIES),
+		"long_term": {"yes", "no", "unknown"},
+		"vat_deductible": {"yes", "no", "unknown"},
 	}
 	for field, values in choices.items():
 		value = answers.get(field)
@@ -146,14 +162,16 @@ def _validate_answers(answers: dict) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def get_account_suggestion(context_json, answers_json=None) -> dict:
+def get_account_suggestion(context_json: str | dict, answers_json: str | dict | None = None) -> dict:
 	context = _prepare_context(_json_object(context_json, _("Context")))
 	answers = _validate_answers(_json_object(answers_json, _("Answers")))
 	return suggest_accounts(context, answers)
 
 
 @frappe.whitelist(methods=["POST"])
-def remember_account_suggestion(company: str, item_code: str, account: str, invoice_name: str, invoice_row: str) -> dict:
+def remember_account_suggestion(
+	company: str, item_code: str, account: str, invoice_name: str, invoice_row: str
+) -> dict:
 	"""Remember only an account already saved on the selected draft invoice row."""
 	_company(company)
 	invoice = frappe.get_doc("Purchase Invoice", invoice_name)
@@ -196,7 +214,11 @@ def remember_stock_consumption_account(company: str, item_code: str, account: st
 	frappe.db.get_value("Item", item_code, "name", for_update=True)
 	item.reload()
 	if item.disabled or not item.is_stock_item or item.is_fixed_asset:
-		frappe.throw(_("Consumption expense defaults can be saved only for active stock items without fixed-asset accounting."))
+		frappe.throw(
+			_(
+				"Consumption expense defaults can be saved only for active stock items without fixed-asset accounting."
+			)
+		)
 	_expense_account(company, account)
 	default = next((row for row in item.item_defaults if row.company == company), None)
 	if default:
@@ -204,4 +226,10 @@ def remember_stock_consumption_account(company: str, item_code: str, account: st
 	else:
 		item.append("item_defaults", {"company": company, "expense_account": account})
 	item.save()
-	return {"remembered": True, "applied": False, "company": company, "item_code": item.name, "account": account}
+	return {
+		"remembered": True,
+		"applied": False,
+		"company": company,
+		"item_code": item.name,
+		"account": account,
+	}

@@ -12,7 +12,6 @@ from kmu_erp_austria.bmd_export.services.account_suggestion_sources import (
 	get_rule_evidence,
 )
 
-
 USAGES = {
 	"own_use": "Own use",
 	"consumption": "Consumables and materials",
@@ -38,8 +37,12 @@ CONFIRMED_SOURCES = {"invoice", "item", "item_group", "brand", "item_draft"}
 GWG_STANDARD_KEY = "gwg_7021"
 EARLIEST_GWG_DATE = date(2023, 1, 1)
 INELIGIBLE_ACCOUNT_TYPES = {
-	"Tax", "Stock", "Stock Adjustment", "Stock Received But Not Billed",
-	"Expenses Included In Valuation", "Expenses Included In Asset Valuation",
+	"Tax",
+	"Stock",
+	"Stock Adjustment",
+	"Stock Received But Not Billed",
+	"Expenses Included In Valuation",
+	"Expenses Included In Asset Valuation",
 }
 
 
@@ -71,8 +74,25 @@ def _expense_accounts(company: str) -> list[dict]:
 	# get_list applies the user's Account permissions and company restrictions.
 	return frappe.get_list(
 		"Account",
-		filters={"company": company, "is_group": 0, "disabled": 0, "root_type": "Expense", "report_type": "Profit and Loss", "account_type": ["not in", list(INELIGIBLE_ACCOUNT_TYPES)]},
-		fields=["name", "account_number", "account_name", "account_type", "company", "root_type", "report_type", "disabled", "is_group"],
+		filters={
+			"company": company,
+			"is_group": 0,
+			"disabled": 0,
+			"root_type": "Expense",
+			"report_type": "Profit and Loss",
+			"account_type": ["not in", list(INELIGIBLE_ACCOUNT_TYPES)],
+		},
+		fields=[
+			"name",
+			"account_number",
+			"account_name",
+			"account_type",
+			"company",
+			"root_type",
+			"report_type",
+			"disabled",
+			"is_group",
+		],
 		order_by="account_number, name",
 		limit_page_length=0,
 	)
@@ -84,8 +104,10 @@ def _rules(company: str) -> list[dict]:
 	if not frappe.has_permission("Account Suggestion Rule", ptype="read"):
 		return []
 	return frappe.get_list(
-		"Account Suggestion Rule", filters={"company": company, "enabled": 1},
-		fields="*", limit_page_length=0,
+		"Account Suggestion Rule",
+		filters={"company": company, "enabled": 1},
+		fields="*",
+		limit_page_length=0,
 	)
 
 
@@ -124,8 +146,11 @@ def _existing_choice(context: dict, accounts: dict) -> tuple[str, dict | None]:
 
 def _suggestion(account: dict, source: str, reason: str, rule: str | None = None) -> dict:
 	result = {
-		"account": account["name"], "account_number": account.get("account_number"),
-		"account_name": account.get("account_name"), "source": source, "reason": reason,
+		"account": account["name"],
+		"account_number": account.get("account_number"),
+		"account_name": account.get("account_name"),
+		"source": source,
+		"reason": reason,
 	}
 	if rule:
 		result["rule"] = rule
@@ -138,21 +163,27 @@ def _is_gwg_account(account: dict) -> bool:
 
 
 def _bmd_mapping(context: dict, account: str) -> dict:
-	if not all(frappe.has_permission(doctype, ptype="read") for doctype in ("BMD Account Mapping", "BMD Account")):
+	if not all(
+		frappe.has_permission(doctype, ptype="read") for doctype in ("BMD Account Mapping", "BMD Account")
+	):
 		return {"status": "unavailable"}
 	from kmu_erp_austria.bmd_export.services.mapping import MappingResolutionError, MappingResolver
 
 	try:
 		resolver = MappingResolver(context["company"], getdate(context.get("posting_date") or nowdate()))
 		number = resolver.account(
-			account, country=context.get("country"), tax_category=context.get("tax_category"),
+			account,
+			country=context.get("country"),
+			tax_category=context.get("tax_category"),
 			item_group=context.get("item_group"),
 		)
 		# Apply permissions to the displayed target, even though the resolver is
 		# also used internally by background exports without browser permissions.
 		targets = frappe.get_list(
-			"BMD Account", filters={"company": context["company"], "account_number": number, "active": 1},
-			fields=["account_number", "account_name"], limit_page_length=1,
+			"BMD Account",
+			filters={"company": context["company"], "account_number": number, "active": 1},
+			fields=["account_number", "account_name"],
+			limit_page_length=1,
 		)
 		if targets:
 			return {"status": "mapped", **targets[0]}
@@ -173,7 +204,9 @@ def _finish(result: dict, context: dict) -> dict:
 
 
 def _rule_rank(rule: dict) -> tuple[int, int]:
-	specificity = sum(bool(rule.get(field)) for field in ("category", "keywords", "use_min_value", "use_max_value"))
+	specificity = sum(
+		bool(rule.get(field)) for field in ("category", "keywords", "use_min_value", "use_max_value")
+	)
 	if rule.get("long_term") in {"Yes", "No"}:
 		specificity += 1
 	return int(rule.get("priority") or 0), specificity
@@ -213,7 +246,9 @@ def _rule_matches(rule: dict, context: dict, answers: dict, value: Decimal | Non
 			if value is None or compare(value, money_value(rule.get(field)) or Decimal("0")):
 				return False
 	keywords = [word.strip().casefold() for word in (rule.get("keywords") or "").split(",") if word.strip()]
-	text = " ".join(str(context.get(field) or "") for field in ("item_code", "item_name", "description", "item_group")).casefold()
+	text = " ".join(
+		str(context.get(field) or "") for field in ("item_code", "item_name", "description", "item_group")
+	).casefold()
 	if keywords and not any(word in text for word in keywords):
 		return False
 	return True
@@ -235,11 +270,17 @@ def suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 		result["invoice_account"] = invoice_account
 		if result["workflow"] != "asset":
 			result["workflow"] = "stock"
-			guidance = _("For this stock item, the assistant suggests a consumption expense default. Saving it does not change the purchase invoice. When its invoice account is a stock or goods-received clearing account, the BMD export uses the saved company-specific Item Default as the mapping source. Create a BMD account mapping for that expense account. Stock receipts keep their inventory or clearing accounts. Production can capitalize materials into the finished product; the expense default is used for a material issue when applicable. VAT and BMD tax mappings are maintained separately.")
-			result["workflow_message"] = " ".join(filter(None, (guidance, result["workflow_message"])))
+			guidance = _(
+				"For this stock item, the assistant suggests a consumption expense default. Saving it does not change the purchase invoice. When its invoice account is a stock or goods-received clearing account, the BMD export uses the saved company-specific Item Default as the mapping source. Create a BMD account mapping for that expense account. Stock receipts keep their inventory or clearing accounts. Production can capitalize materials into the finished product; the expense default is used for a material issue when applicable. VAT and BMD tax mappings are maintained separately."
+			)
+			result["workflow_message"] = " ".join(
+				message for message in (guidance, result["workflow_message"]) if message
+			)
 		if context["doctype"] == "Purchase Invoice" and not context.get("_can_remember"):
 			result["can_apply"] = False
-			result["workflow_message"] += " " + _("You need write permission for this item to save its consumption expense default. Open the item with an authorized user.")
+			result["workflow_message"] += " " + _(
+				"You need write permission for this item to save its consumption expense default. Open the item with an authorized user."
+			)
 	return result
 
 
@@ -255,69 +296,155 @@ def _suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 	account_by_name = {account["name"]: account for account in accounts}
 	source, existing = _existing_choice(context, account_by_name)
 	result = {
-		"company": context["company"], "item_code": context.get("item_code"), "item_name": context.get("item_name"),
+		"company": context["company"],
+		"item_code": context.get("item_code"),
+		"item_name": context.get("item_name"),
 		"currency": context.get("company_currency"),
 		"current_account": context.get("current_account") or (existing or {}).get("name"),
-		"existing_source": source, "workflow": "expense", "workflow_message": "",
+		"existing_source": source,
+		"workflow": "expense",
+		"workflow_message": "",
 		"application_target": "item_default" if context["doctype"] == "Item" else "invoice",
-		"can_apply": False, "can_remember": bool(context.get("_can_remember")),
-		"questions": [], "suggestions": [], "ai_status": "not_used" if settings.get("account_suggestion_ai_enabled") else "disabled",
+		"can_apply": False,
+		"can_remember": bool(context.get("_can_remember")),
+		"questions": [],
+		"suggestions": [],
+		"ai_status": "not_used" if settings.get("account_suggestion_ai_enabled") else "disabled",
 		"bmd_mapping": None,
 	}
 	if context.get("is_fixed_asset"):
-		result.update(workflow="asset", can_remember=False, workflow_message=_(
-			"This is a fixed-asset item. Use its asset category and asset purchase workflow; an expense-account change does not replace asset accounting."
-		))
+		result.update(
+			workflow="asset",
+			can_remember=False,
+			workflow_message=_(
+				"This is a fixed-asset item. Use its asset category and asset purchase workflow; an expense-account change does not replace asset accounting."
+			),
+		)
 		return result
 	if existing and source in CONFIRMED_SOURCES and not answers.get("review"):
-		result["suggestions"] = [_suggestion(existing, source, _("The existing account selection is preserved. Choose Review to answer the guided questions."))]
+		result["suggestions"] = [
+			_suggestion(
+				existing,
+				source,
+				_(
+					"The existing account selection is preserved. Choose Review to answer the guided questions."
+				),
+			)
+		]
 		result["can_apply"] = True
 		return _finish(result, context)
 	usage = answers.get("usage")
 	if usage == "unknown":
-		result.update(can_apply=True, workflow_message=_("The intended use is unclear. No automatic suggestion was made; choose the expense account manually or clarify the use."))
+		result.update(
+			can_apply=True,
+			workflow_message=_(
+				"The intended use is unclear. No automatic suggestion was made; choose the expense account manually or clarify the use."
+			),
+		)
 		return result
 	if usage not in USAGES:
-		result["questions"] = [_select("usage", "How will this item be used?", USAGES, "Examples: pliers for your own business, paper as a consumable, goods for resale, or a licence as a purchased service. The item name and price alone do not determine the account.")]
+		result["questions"] = [
+			_select(
+				"usage",
+				"How will this item be used?",
+				USAGES,
+				"Examples: pliers for your own business, paper as a consumable, goods for resale, or a licence as a purchased service. The item name and price alone do not determine the account.",
+			)
+		]
 		return result
 	value = None
 	if usage == "own_use":
 		long_term = answers.get("long_term")
 		if long_term == "unknown":
 			if context.get("is_stock_item"):
-				result.update(can_remember=False, workflow_message=_("The useful life of this stock item is unclear. Review the stock issue or asset treatment before setting a consumption expense default."))
+				result.update(
+					can_remember=False,
+					workflow_message=_(
+						"The useful life of this stock item is unclear. Review the stock issue or asset treatment before setting a consumption expense default."
+					),
+				)
 				return result
-			result.update(can_apply=True, workflow_message=_("The useful life is unclear. No automatic suggestion was made; review the treatment or choose the expense account manually."))
+			result.update(
+				can_apply=True,
+				workflow_message=_(
+					"The useful life is unclear. No automatic suggestion was made; review the treatment or choose the expense account manually."
+				),
+			)
 			return result
 		if long_term not in {"yes", "no"}:
-			result["questions"] = [_select("long_term", "Will it be used for more than one year?", {"yes": "Yes", "no": "No", "unknown": "I am not sure"})]
+			result["questions"] = [
+				_select(
+					"long_term",
+					"Will it be used for more than one year?",
+					{"yes": "Yes", "no": "No", "unknown": "I am not sure"},
+				)
+			]
 			return result
 		if long_term == "yes":
 			if context.get("is_stock_item"):
-				result.update(can_remember=False, workflow_message=_("This stock item will be used for more than one year. Review the stock issue or asset treatment; the assistant does not suggest a direct low-value asset write-off for stocked items."))
+				result.update(
+					can_remember=False,
+					workflow_message=_(
+						"This stock item will be used for more than one year. Review the stock issue or asset treatment; the assistant does not suggest a direct low-value asset write-off for stocked items."
+					),
+				)
 				return result
 			limit, valid_from = _gwg_policy(settings)
-			if context.get("company_currency") != "EUR" or context.get("company_country") != "Austria" or getdate(context.get("posting_date") or nowdate()) < valid_from:
-				result.update(workflow="asset", can_remember=False, workflow_message=_("The configured low-value asset policy does not apply to this currency, country or posting date. Review the asset treatment instead of assuming an expense account."))
+			if (
+				context.get("company_currency") != "EUR"
+				or context.get("company_country") != "Austria"
+				or getdate(context.get("posting_date") or nowdate()) < valid_from
+			):
+				result.update(
+					workflow="asset",
+					can_remember=False,
+					workflow_message=_(
+						"The configured low-value asset policy does not apply to this currency, country or posting date. Review the asset treatment instead of assuming an expense account."
+					),
+				)
 				return result
 			vat = answers.get("vat_deductible")
 			if vat == "unknown":
-				result.update(can_apply=True, workflow_message=_("VAT deductibility is unclear or partial. No low-value asset account was suggested; review the acquisition cost and choose the account manually."))
+				result.update(
+					can_apply=True,
+					workflow_message=_(
+						"VAT deductibility is unclear or partial. No low-value asset account was suggested; review the acquisition cost and choose the account manually."
+					),
+				)
 				return result
 			if vat not in {"yes", "no"}:
-				result["questions"] = [_select("vat_deductible", "Is the purchase VAT fully deductible?", {"yes": "Yes", "no": "No", "unknown": "I am not sure"}, "Choose Yes when fully deductible, No when not deductible. For partial deductibility, choose I am not sure and select the account manually.")]
+				result["questions"] = [
+					_select(
+						"vat_deductible",
+						"Is the purchase VAT fully deductible?",
+						{"yes": "Yes", "no": "No", "unknown": "I am not sure"},
+						"Choose Yes when fully deductible, No when not deductible. For partial deductibility, choose I am not sure and select the account manually.",
+					)
+				]
 				return result
 			value = money_value(answers.get("purchase_cost"))
 			if value is None:
 				value = money_value(context.get("unit_net_amount" if vat == "yes" else "unit_gross_amount"))
 			if value is None:
-				result["questions"] = [{
-					"fieldname": "purchase_cost", "label": _("Acquisition cost per item"), "fieldtype": "Currency",
-					"description": _("Enter the acquisition cost in company currency, excluding fully deductible VAT and including non-deductible VAT."),
-				}]
+				result["questions"] = [
+					{
+						"fieldname": "purchase_cost",
+						"label": _("Acquisition cost per item"),
+						"fieldtype": "Currency",
+						"description": _(
+							"Enter the acquisition cost in company currency, excluding fully deductible VAT and including non-deductible VAT."
+						),
+					}
+				]
 				return result
 			if value > limit or limit <= 0:
-				result.update(workflow="asset", can_remember=False, workflow_message=_("The acquisition cost exceeds the configured low-value asset limit. Use the asset purchase workflow or review the treatment manually."))
+				result.update(
+					workflow="asset",
+					can_remember=False,
+					workflow_message=_(
+						"The acquisition cost exceeds the configured low-value asset limit. Use the asset purchase workflow or review the treatment manually."
+					),
+				)
 				return result
 		else:
 			value = money_value(answers.get("purchase_cost"))
@@ -327,12 +454,21 @@ def _suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 		value = money_value(answers.get("purchase_cost"))
 		if value is None:
 			value = money_value(context.get("unit_net_amount"))
-	if not (usage == "own_use" and answers.get("long_term") == "yes") and usage != "resale" and not answers.get("category"):
-		description = "For production: raw materials form the main product; auxiliary materials such as ring clamps are incorporated into it; operating materials are used during production; tools and production aids support the work. VAT is handled separately and does not select the consumption account." if context.get("is_stock_item") else None
+	if (
+		not (usage == "own_use" and answers.get("long_term") == "yes")
+		and usage != "resale"
+		and not answers.get("category")
+	):
+		description = (
+			"For production: raw materials form the main product; auxiliary materials such as ring clamps are incorporated into it; operating materials are used during production; tools and production aids support the work. VAT is handled separately and does not select the consumption account."
+			if context.get("is_stock_item")
+			else None
+		)
 		result["questions"] = [_select("category", "What kind of purchase is it?", CATEGORIES, description)]
 		return result
 	matching = [
-		rule for rule in _rules(context["company"])
+		rule
+		for rule in _rules(context["company"])
 		if rule.get("account") in account_by_name and _rule_matches(rule, context, answers, value, settings)
 	]
 	if matching:
@@ -344,7 +480,12 @@ def _suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 				continue
 			seen.add(rule["account"])
 			proposal = _suggestion(
-				account_by_name[rule["account"]], "rule", _(rule["explanation"]) if rule.get("explanation") else _("This account matches the configured purchase-use rule."), rule["name"],
+				account_by_name[rule["account"]],
+				"rule",
+				_(rule["explanation"])
+				if rule.get("explanation")
+				else _("This account matches the configured purchase-use rule."),
+				rule["name"],
 			)
 			proposal.update(
 				evidence=get_rule_evidence(rule),
@@ -358,8 +499,13 @@ def _suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 		return _finish(result, context)
 	long_lived = usage == "own_use" and answers.get("long_term") == "yes"
 	ai_candidates = [
-		account for account in accounts
-		if (_is_gwg_account(account) if long_lived else not _is_gwg_account(account) and account.get("account_type") != "Depreciation")
+		account
+		for account in accounts
+		if (
+			_is_gwg_account(account)
+			if long_lived
+			else not _is_gwg_account(account) and account.get("account_type") != "Depreciation"
+		)
 	]
 	if ai_candidates and settings.get("account_suggestion_ai_enabled"):
 		from kmu_erp_austria.bmd_export.services.account_suggestion_ai import suggest_account_with_ai
@@ -371,12 +517,18 @@ def _suggest_accounts(context: dict, answers: dict | None = None) -> dict:
 		proposed = ai_result.get("suggestion") or {}
 		allowed = {account["name"] for account in ai_candidates}
 		if ai_result["status"] == "ok" and proposed.get("account") in allowed:
-			proposal = _suggestion(account_by_name[proposed["account"]], "ai", proposed.get("reason") or _("Review this AI-assisted suggestion before applying it."))
+			proposal = _suggestion(
+				account_by_name[proposed["account"]],
+				"ai",
+				proposed.get("reason") or _("Review this AI-assisted suggestion before applying it."),
+			)
 			proposal["evidence"] = proposed.get("evidence") or []
 			result["suggestions"] = [proposal]
 			result["can_apply"] = True
 			return _finish(result, context)
-	result["workflow_message"] = _("No matching account rule was found. Choose an appropriate account manually or ask an accounting manager to maintain the rules.")
+	result["workflow_message"] = _(
+		"No matching account rule was found. Choose an appropriate account manually or ask an accounting manager to maintain the rules."
+	)
 	result["can_apply"] = True
 	return result
 
@@ -388,18 +540,114 @@ def ensure_account_suggestion_rules(company: str) -> list[str]:
 	settings = _settings(company)
 	limit, _valid_from = _gwg_policy(settings)
 	specs = [
-		(GWG_STANDARD_KEY, "Low-value assets for own use", "7021", "own_use", "", "Yes", "Low-value tangible assets for own use within the configured policy."),
-		("office_7600", "Office supplies", "7600", "consumption", "office", "Any", "Office supplies and printed materials used by the business."),
-		("packaging_5450", "Packaging materials", "5450", "consumption", "packaging", "Any", "Packaging materials used by the business."),
-		("raw_material_5100", "Raw material consumption", "5100", "consumption", "raw_material", "Any", "Raw materials consumed in production."),
-		("auxiliary_5300", "Auxiliary material consumption", "5300", "consumption", "auxiliary", "Any", "Auxiliary materials consumed in production."),
-		("operating_5400", "Operating material consumption", "5400", "consumption", "operating", "Any", "Operating materials consumed by the business."),
-		("tools_5500", "Tools and production aids", "5500", "consumption", "tools", "Any", "Tools and production aids treated as consumables."),
-		("license_7480", "Licence fees", "7480", "service", "license", "Any", "Fees for licences rather than the purchase of a capitalized asset."),
-		("software_maintenance_7206", "Software maintenance", "7206", "service", "software_maintenance", "Any", "Software maintenance services."),
-		("external_5700", "External services", "5700", "service", "external", "Any", "Purchased external services."),
-		("transport_7300", "Third-party transport", "7300", "service", "transport", "Any", "Transport services purchased from third parties."),
-		("resale_5000", "Goods purchased for resale", "5000", "resale", "", "Any", "Standard goods purchasing account; check the applicable tax treatment. Stock items still follow inventory accounting."),
+		(
+			GWG_STANDARD_KEY,
+			"Low-value assets for own use",
+			"7021",
+			"own_use",
+			"",
+			"Yes",
+			"Low-value tangible assets for own use within the configured policy.",
+		),
+		(
+			"office_7600",
+			"Office supplies",
+			"7600",
+			"consumption",
+			"office",
+			"Any",
+			"Office supplies and printed materials used by the business.",
+		),
+		(
+			"packaging_5450",
+			"Packaging materials",
+			"5450",
+			"consumption",
+			"packaging",
+			"Any",
+			"Packaging materials used by the business.",
+		),
+		(
+			"raw_material_5100",
+			"Raw material consumption",
+			"5100",
+			"consumption",
+			"raw_material",
+			"Any",
+			"Raw materials consumed in production.",
+		),
+		(
+			"auxiliary_5300",
+			"Auxiliary material consumption",
+			"5300",
+			"consumption",
+			"auxiliary",
+			"Any",
+			"Auxiliary materials consumed in production.",
+		),
+		(
+			"operating_5400",
+			"Operating material consumption",
+			"5400",
+			"consumption",
+			"operating",
+			"Any",
+			"Operating materials consumed by the business.",
+		),
+		(
+			"tools_5500",
+			"Tools and production aids",
+			"5500",
+			"consumption",
+			"tools",
+			"Any",
+			"Tools and production aids treated as consumables.",
+		),
+		(
+			"license_7480",
+			"Licence fees",
+			"7480",
+			"service",
+			"license",
+			"Any",
+			"Fees for licences rather than the purchase of a capitalized asset.",
+		),
+		(
+			"software_maintenance_7206",
+			"Software maintenance",
+			"7206",
+			"service",
+			"software_maintenance",
+			"Any",
+			"Software maintenance services.",
+		),
+		(
+			"external_5700",
+			"External services",
+			"5700",
+			"service",
+			"external",
+			"Any",
+			"Purchased external services.",
+		),
+		(
+			"transport_7300",
+			"Third-party transport",
+			"7300",
+			"service",
+			"transport",
+			"Any",
+			"Transport services purchased from third parties.",
+		),
+		(
+			"resale_5000",
+			"Goods purchased for resale",
+			"5000",
+			"resale",
+			"",
+			"Any",
+			"Standard goods purchasing account; check the applicable tax treatment. Stock items still follow inventory accounting.",
+		),
 	]
 	created = []
 	for key, label, number, usage, category, long_term, explanation in specs:
@@ -418,21 +666,44 @@ def ensure_account_suggestion_rules(company: str) -> list[str]:
 					rule.flags.ignore_validate = True
 					rule.save(ignore_permissions=True)
 				else:
-					frappe.db.set_value("Account Suggestion Rule", rule.name, "source_setup_version", 1, update_modified=False)
+					frappe.db.set_value(
+						"Account Suggestion Rule", rule.name, "source_setup_version", 1, update_modified=False
+					)
 			continue
-		if key == GWG_STANDARD_KEY and (company_doc.default_currency != "EUR" or company_doc.get("country") != "Austria" or limit <= 0):
+		if key == GWG_STANDARD_KEY and (
+			company_doc.default_currency != "EUR" or company_doc.get("country") != "Austria" or limit <= 0
+		):
 			continue
 		accounts = frappe.get_all(
-			"Account", filters={"company": company, "account_number": number, "disabled": 0, "is_group": 0, "root_type": "Expense", "report_type": "Profit and Loss", "account_type": ["not in", list(INELIGIBLE_ACCOUNT_TYPES)]},
-			pluck="name", limit_page_length=2,
+			"Account",
+			filters={
+				"company": company,
+				"account_number": number,
+				"disabled": 0,
+				"is_group": 0,
+				"root_type": "Expense",
+				"report_type": "Profit and Loss",
+				"account_type": ["not in", list(INELIGIBLE_ACCOUNT_TYPES)],
+			},
+			pluck="name",
+			limit_page_length=2,
 		)
 		if len(accounts) != 1:
 			continue
 		data = {
-			"doctype": "Account Suggestion Rule", "company": company, "rule_name": label,
-			"standard_key": key, "enabled": 1, "usage": usage, "category": category,
-			"long_term": long_term, "account": accounts[0], "explanation": explanation, "priority": 0,
-			"sources": _standard_rule_sources(key), "source_setup_version": 1,
+			"doctype": "Account Suggestion Rule",
+			"company": company,
+			"rule_name": label,
+			"standard_key": key,
+			"enabled": 1,
+			"usage": usage,
+			"category": category,
+			"long_term": long_term,
+			"account": accounts[0],
+			"explanation": explanation,
+			"priority": 0,
+			"sources": _standard_rule_sources(key),
+			"source_setup_version": 1,
 		}
 		created.append(frappe.get_doc(data).insert(ignore_permissions=True).name)
 	return created

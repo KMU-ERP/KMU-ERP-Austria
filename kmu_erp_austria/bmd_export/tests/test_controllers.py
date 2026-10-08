@@ -4,6 +4,7 @@ import unittest
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date
 
 from kmu_erp_austria.bmd_export.setup import ensure_bmd_export_defaults
 
@@ -13,11 +14,9 @@ class TestBMDControllers(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
-		warehouse_type = frappe.get_doc(
-			{"doctype": "Warehouse Type",
-			 "name": "Transit"
-			}
-		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+		frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(
+			ignore_permissions=True, ignore_if_duplicate=True
+		)
 		company = frappe.get_doc(
 			{
 				"doctype": "Company",
@@ -47,6 +46,45 @@ class TestBMDControllers(IntegrationTestCase):
 		batch = self.make_batch(status="Completed", requested_by="Guest")
 		self.assertEqual(batch.status, "Draft")
 		self.assertEqual(batch.requested_by, "Administrator")
+
+	def test_draft_requester_cannot_be_changed_by_a_normal_save(self):
+		batch = self.make_batch()
+		batch.requested_by = "Guest"
+		with self.assertRaises(frappe.ValidationError):
+			batch.save()
+		batch.reload()
+		self.assertEqual(batch.requested_by, "Administrator")
+		self.assertEqual(batch.status, "Draft")
+
+	def test_draft_request_time_cannot_be_changed_by_a_normal_save(self):
+		batch = self.make_batch()
+		requested_at = batch.requested_at
+		batch.requested_at = add_to_date(requested_at, minutes=1)
+		with self.assertRaises(frappe.ValidationError):
+			batch.save()
+		batch.reload()
+		self.assertEqual(batch.requested_at, requested_at)
+
+	def test_unchanged_request_fields_allow_draft_saves_and_workflow_transitions(self):
+		batch = self.make_batch()
+		requested_at = batch.requested_at
+		# REST transmits datetimes as strings; this is the same recorded instant.
+		batch.requested_at = str(requested_at)
+		batch.to_date = "2026-02-01"
+		batch.save()
+		batch.transition("Validating")
+		batch.transition("Invalid")
+		batch.transition("Validating")
+		batch.transition("Ready")
+		batch.transition("Generating")
+		batch.transition("Completed")
+		batch.reload()
+		batch.requested_at = str(requested_at)
+		batch.transition("Superseded")
+		batch.reload()
+		self.assertEqual(batch.requested_by, "Administrator")
+		self.assertEqual(batch.requested_at, requested_at)
+		self.assertEqual(batch.status, "Superseded")
 
 	def test_status_changes_require_workflow_and_follow_state_machine(self):
 		batch = self.make_batch()

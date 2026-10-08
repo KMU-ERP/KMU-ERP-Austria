@@ -88,9 +88,7 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		)
 		self.assertEqual(json.loads(self.batch.validation_log), result["errors"])
 		self.assertEqual(self.insert_item.call_count, 2)
-		self.assertTrue(
-			all(call.args[0]["status"] == "Invalid" for call in self.insert_item.call_args_list)
-		)
+		self.assertTrue(all(call.args[0]["status"] == "Invalid" for call in self.insert_item.call_args_list))
 
 		self.export_invoice.side_effect = None
 		self.export_invoice.return_value = SimpleNamespace(
@@ -114,7 +112,7 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		self.assertEqual(self.batch.validation_log, "[]")
 		self.assertEqual(self.batch.booking_line_count, 2)
 		self.assertEqual(self.batch.gross_total, Decimal("24"))
-		self.assertEqual(self.db.commit.call_count, 2)
+		self.db.commit.assert_not_called()
 
 	def test_empty_selection_has_a_readable_error_without_invoice_context(self):
 		self.vouchers.return_value = []
@@ -128,6 +126,7 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		self.assertEqual(json.loads(self.batch.validation_log), result["errors"])
 		self.export_invoice.assert_not_called()
 		self.insert_item.assert_not_called()
+		self.db.commit.assert_not_called()
 
 	def test_all_errors_for_one_invoice_are_saved_in_batch_and_item(self):
 		self.vouchers.return_value = [("Purchase Invoice", "INV-1")]
@@ -159,16 +158,18 @@ class TestBMDPreviewValidation(unittest.TestCase):
 			gross_total=Decimal("12"),
 			fingerprint=f"fingerprint-{voucher_name}",
 			warnings=[],
-			account_preview=[{
-				"voucher_type": "Purchase Invoice",
-				"voucher_name": voucher_name,
-				"item_row": f"ITEM-{voucher_name}",
-				"item_code": "RING-CLIPS" if reason == "Item Default" else "SERVICE",
-				"erpnext_account": "3310 - C" if reason == "Item Default" else source_account,
-				"bmd_source_account": source_account,
-				"bmd_account": target_account,
-				"source_reason": reason,
-			}],
+			account_preview=[
+				{
+					"voucher_type": "Purchase Invoice",
+					"voucher_name": voucher_name,
+					"item_row": f"ITEM-{voucher_name}",
+					"item_code": "RING-CLIPS" if reason == "Item Default" else "SERVICE",
+					"erpnext_account": "3310 - C" if reason == "Item Default" else source_account,
+					"bmd_source_account": source_account,
+					"bmd_account": target_account,
+					"source_reason": reason,
+				}
+			],
 		)
 
 	def test_account_preview_is_preserved_per_invoice_and_aggregated_for_batch(self):
@@ -200,6 +201,7 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		self.assertEqual(json.loads(self.batch.account_preview_json), [])
 		self.export_invoice.assert_not_called()
 		self.insert_item.assert_not_called()
+		self.db.commit.assert_not_called()
 
 	def test_revalidation_keeps_only_current_successful_invoice_accounts(self):
 		self.batch.status = "Ready"
@@ -207,10 +209,15 @@ class TestBMDPreviewValidation(unittest.TestCase):
 		stock = self.successful_export("ACC-PINV-2026-00001", "5000 - C", "5000")
 		self.export_invoice.side_effect = [
 			stock,
-			InvoiceValidationErrors([{
-				"code": "MISSING_MAPPING", "message": "Missing account mapping.",
-				"context": {"erpnext_account": "5700 - C"},
-			}]),
+			InvoiceValidationErrors(
+				[
+					{
+						"code": "MISSING_MAPPING",
+						"message": "Missing account mapping.",
+						"context": {"erpnext_account": "5700 - C"},
+					}
+				]
+			),
 		]
 
 		result = jobs.validate_batch(self.batch.name)
@@ -230,6 +237,7 @@ class TestBMDGenerationErrors(unittest.TestCase):
 			company="Test Company",
 			status="Generating",
 			requested_by="Administrator",
+			supersedes=None,
 		)
 
 		def transition(status, **values):
@@ -240,7 +248,7 @@ class TestBMDGenerationErrors(unittest.TestCase):
 		self.batch.transition = Mock(side_effect=transition)
 		self.db = Mock()
 		self.enterContext(patch.object(frappe, "db", new=self.db))
-		self.enterContext(patch.object(frappe, "get_doc", return_value=self.batch))
+		self.get_doc = self.enterContext(patch.object(frappe, "get_doc", return_value=self.batch))
 		self.enterContext(
 			patch.object(
 				frappe,
@@ -345,6 +353,100 @@ class TestBMDGenerationErrors(unittest.TestCase):
 		self.db.rollback.assert_called_once()
 		self.db.commit.assert_called_once()
 		self.lock.release.assert_called_once()
+
+	def test_lock_contention_does_not_fail_another_workers_batch(self):
+		self.lock.acquire.return_value = False
+
+		with self.assertRaisesRegex(RuntimeError, "already being generated"):
+			jobs.generate_batch(self.batch.name)
+
+		self.assertEqual(self.batch.status, "Generating")
+		self.batch.transition.assert_not_called()
+		self.export_invoice.assert_not_called()
+		self.save_file.assert_not_called()
+		self.db.commit.assert_not_called()
+		self.db.rollback.assert_not_called()
+		self.lock.release.assert_not_called()
+		self.get_doc.assert_not_called()
+
+	def test_disabled_or_missing_requester_cannot_generate_files(self):
+		for enabled in (0, None):
+			with self.subTest(enabled=enabled):
+				self.batch.status = "Generating"
+				self.batch.requested_by = "disabled@example.invalid"
+				self.db.get_value.return_value = enabled
+				self.set_user.reset_mock()
+				with self.assertRaises(frappe.PermissionError):
+					jobs.generate_batch(self.batch.name)
+				self.assertEqual(self.batch.status, "Failed")
+				self.export_invoice.assert_not_called()
+				self.save_file.assert_not_called()
+				self.set_user.assert_called_once_with(self.original_user)
+
+	def test_guest_or_empty_requester_cannot_generate_files(self):
+		for user in ("Guest", "", None):
+			with self.subTest(user=user):
+				self.batch.status = "Generating"
+				self.batch.requested_by = user
+				self.set_user.reset_mock()
+				with self.assertRaises(frappe.PermissionError):
+					jobs.generate_batch(self.batch.name)
+				self.assertEqual(self.batch.status, "Failed")
+				self.export_invoice.assert_not_called()
+				self.save_file.assert_not_called()
+				self.set_user.assert_called_once_with(self.original_user)
+
+	def test_successful_generation_commits_artifacts_before_unlocking_and_restores_user(self):
+		self.batch.requested_by = "exporter@example.invalid"
+		self.db.get_value.return_value = 1
+		self.export_invoice.return_value = SimpleNamespace(
+			fingerprint="unchanged", rows=[{"satzart": 0}], attachments=[]
+		)
+		self.save_file.return_value = SimpleNamespace(file_url="/private/files/export.zip")
+		self.enterContext(patch.object(jobs, "render_csv", return_value=b"csv"))
+		self.enterContext(patch.object(jobs, "build_zip", return_value=b"zip"))
+		item_doc = SimpleNamespace(flags=SimpleNamespace(), save=Mock())
+		self.enterContext(
+			patch.object(
+				frappe,
+				"get_doc",
+				side_effect=lambda doctype, _name, **_kwargs: self.batch
+				if doctype == "BMD Export Batch"
+				else item_doc,
+			)
+		)
+		events = Mock()
+		events.attach_mock(self.db.commit, "commit")
+		events.attach_mock(self.lock.release, "release")
+
+		jobs.generate_batch(self.batch.name)
+
+		self.assertEqual(self.batch.status, "Completed")
+		self.db.get_value.assert_called_once_with("User", self.batch.requested_by, "enabled")
+		self.assertEqual(
+			[call.args[0] for call in self.set_user.call_args_list],
+			[self.batch.requested_by, self.original_user],
+		)
+		self.assertEqual(events.mock_calls, [unittest.mock.call.commit(), unittest.mock.call.release()])
+		self.db.rollback.assert_not_called()
+		self.lock.release.assert_called_once()
+
+	def test_worker_uses_a_locking_read_before_checking_requester(self):
+		self.export_invoice.side_effect = RuntimeError("PDF failed")
+		events = Mock()
+		events.attach_mock(self.lock.acquire, "acquire")
+		events.attach_mock(self.get_doc, "get_doc")
+
+		with self.assertRaisesRegex(RuntimeError, "PDF failed"):
+			jobs.generate_batch(self.batch.name)
+
+		self.assertEqual(
+			events.mock_calls[:2],
+			[
+				unittest.mock.call.acquire(blocking=True),
+				unittest.mock.call.get_doc("BMD Export Batch", self.batch.name, for_update=True),
+			],
+		)
 
 
 if __name__ == "__main__":

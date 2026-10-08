@@ -118,19 +118,24 @@ def _print_pdf(invoice: NormalizedInvoice, print_format: str | None) -> bytes:
 	generator = frappe.local.form_dict.get("pdf_generator") or "wkhtmltopdf"
 	if generator != "wkhtmltopdf":
 		for hook in frappe.get_hooks("pdf_generator"):
-			pdf = frappe.call(
+			# Method paths come only from installed apps' hooks.py, as in frappe.get_print.
+			pdf = frappe.call(  # nosemgrep: frappe-codeinjection-eval
 				hook, print_format=print_format, html=html, options={}, output=None, pdf_generator=generator
 			)
 			if pdf:
 				return pdf
 	for hook in frappe.get_hooks("on_print_pdf"):
+		# This installed-app hook is trusted code; request values are only arguments.
+		# nosemgrep: frappe-codeinjection-eval
 		frappe.call(hook, doctype=invoice.doctype, name=invoice.name, print_format=print_format)
 	return get_pdf(html)
 
 
 def _generated_pdf(invoice: NormalizedInvoice, settings) -> tuple[str, bytes, str]:
 	print_format = (
-		settings.sales_invoice_print_format or frappe.get_meta(invoice.doctype).default_print_format or "Standard"
+		settings.sales_invoice_print_format
+		or frappe.get_meta(invoice.doctype).default_print_format
+		or "Standard"
 	)
 	try:
 		content = _print_pdf(invoice, print_format)
@@ -140,7 +145,7 @@ def _generated_pdf(invoice: NormalizedInvoice, settings) -> tuple[str, bytes, st
 	except Exception as exc:
 		raise DocumentValidationError(
 			"PDF_GENERATION_FAILED",
-			_("Unable to generate the Sales Invoice PDF: {0}").format(exc),
+			_("Unable to generate the Sales Invoice PDF: {0}").format(str(exc)),
 			{"print_format": print_format},
 		) from exc
 	return f"{invoice.name}.pdf", _as_bytes(content), "Generated Sales Invoice PDF"
@@ -196,7 +201,7 @@ def collect_attachments(
 		except Exception as exc:
 			raise DocumentValidationError(
 				"ATTACHMENT_UNREADABLE",
-				_("Unable to read attachment {0}: {1}").format(file_doc.file_name, exc),
+				_("Unable to read attachment {0}: {1}").format(file_doc.file_name, str(exc)),
 				{"file": file_doc.name},
 			) from exc
 		sources.append((file_doc.file_name, content, file_doc.name))
@@ -232,9 +237,7 @@ def collect_attachments(
 		if len(content) > max_size:
 			raise DocumentValidationError(
 				"ATTACHMENT_TOO_LARGE",
-				_("Attachment {0} exceeds {1} MB.").format(
-					original_filename, settings.max_file_size_mb
-				),
+				_("Attachment {0} exceeds {1} MB.").format(original_filename, settings.max_file_size_mb),
 			)
 		extension = safe_extension(original_filename)
 		if extension.lstrip(".").lower() not in allowed_extensions:
@@ -251,9 +254,7 @@ def collect_attachments(
 		if not _extension_matches_mime(extension, mime_type):
 			raise DocumentValidationError(
 				"ATTACHMENT_MIME_MISMATCH",
-				_("Attachment extension {0} does not match MIME type {1}.").format(
-					extension, mime_type
-				),
+				_("Attachment extension {0} does not match MIME type {1}.").format(extension, mime_type),
 			)
 		stem = render_filename_stem(
 			filename_template,

@@ -20,13 +20,18 @@ class PrintDocument:
 		self.save = Mock()
 		self.insert = Mock()
 		self.custom_fields = []
-		self.meta = SimpleNamespace(get_field=self.field, get_custom_fields=lambda: self.custom_fields)
+		self.meta = SimpleNamespace(get_field=self.field, get_custom_fields=self.get_custom_fields)
+
+	def get_custom_fields(self):
+		return self.custom_fields
 
 	def field(self, key):
 		if key not in self.values:
 			return None
 		value = self.values[key]
-		return SimpleNamespace(fieldname=key, fieldtype="Float" if isinstance(value, (int, float)) else "Code")
+		return SimpleNamespace(
+			fieldname=key, fieldtype="Float" if isinstance(value, (int, float)) else "Code"
+		)
 
 	def get(self, key):
 		return self.values.get(key)
@@ -56,6 +61,12 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 			return doc
 		return self.docs[name]
 
+	def test_setup_reader_rejects_unbundled_or_traversal_filenames_before_resolving_paths(self):
+		for filename in ("../site_config.json", "/etc/passwd", "unrelated.json"):
+			with self.subTest(filename=filename), self.assertRaises(ValueError):
+				print_formats._read_formats(filename)
+		self.framework.get_app_path.assert_not_called()
+
 	def test_fresh_install_inserts_only_current_native_formats_without_fixture_reload(self):
 		self.docs.clear()
 		print_formats.ensure_print_formats()
@@ -66,7 +77,9 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 			self.assertEqual(doc.get("module"), "Kmu Erp Austria")
 			self.assertNotIn("modified", doc.values)
 		self.assertFalse((Path(__file__).resolve().parents[1] / "fixtures" / "print_format.json").exists())
-		self.assertFalse(any(isinstance(row, dict) and row.get("dt") == "Print Format" for row in hooks.fixtures))
+		self.assertFalse(
+			any(isinstance(row, dict) and row.get("dt") == "Print Format" for row in hooks.fixtures)
+		)
 		self.framework.delete_doc.assert_not_called()
 		self.framework.db.commit.assert_not_called()
 
@@ -81,7 +94,9 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 
 	def test_current_layout_with_old_ownership_flags_can_migrate_safely(self):
 		for current, previous in zip(self.current, self.legacy, strict=True):
-			self.docs[current["name"]] = PrintDocument({**current, "standard": previous["standard"], "module": previous["module"]})
+			self.docs[current["name"]] = PrintDocument(
+				{**current, "standard": previous["standard"], "module": previous["module"]}
+			)
 		print_formats.ensure_print_formats()
 		for doc in self.docs.values():
 			doc.save.assert_called_once_with(ignore_permissions=True)
@@ -89,8 +104,13 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 	def test_customized_html_css_layout_disabled_module_and_custom_fields_are_preserved(self):
 		original = self.legacy[1]
 		for field, value in (
-			("format_data", "[]"), ("css", "/* customer css */"), ("html", "Customer HTML"),
-			("disabled", 1), ("module", "Custom"), ("standard", "No"), ("custom_note", "Keep"),
+			("format_data", "[]"),
+			("css", "/* customer css */"),
+			("html", "Customer HTML"),
+			("disabled", 1),
+			("module", "Custom"),
+			("standard", "No"),
+			("custom_note", "Keep"),
 		):
 			with self.subTest(field=field):
 				doc = PrintDocument(copy.deepcopy(original))
@@ -123,22 +143,28 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 
 class TestInstallationSettingsPreservation(unittest.TestCase):
 	def test_configuration_on_existing_site_preserves_site_settings(self):
-		with patch.object(install, "ensure_address_templates") as addresses, \
-			patch.object(install, "ensure_print_formats") as formats, \
-			patch.object(install, "ensure_tax_configuration") as taxes, \
-			patch.object(install, "import_payment_terms") as terms, \
-			patch.object(install, "import_letter_head") as letters, \
-			patch.object(install, "import_default_settings") as settings:
+		with (
+			patch.object(install, "ensure_address_templates") as addresses,
+			patch.object(install, "ensure_print_formats") as formats,
+			patch.object(install, "ensure_tax_configuration") as taxes,
+			patch.object(install, "import_payment_terms") as terms,
+			patch.object(install, "import_letter_head") as letters,
+			patch.object(install, "import_default_settings") as settings,
+		):
 			install._import_configurations()
 		settings.assert_not_called()
 		for operation in (addresses, formats, taxes, terms, letters):
 			operation.assert_called_once_with()
 
 	def test_explicit_new_site_wizard_applies_initial_settings(self):
-		with patch.object(install, "ensure_address_templates"), \
-			patch.object(install, "ensure_print_formats"), patch.object(install, "ensure_tax_configuration"), \
-			patch.object(install, "import_payment_terms"), patch.object(install, "import_letter_head"), \
-			patch.object(install, "import_default_settings") as settings:
+		with (
+			patch.object(install, "ensure_address_templates"),
+			patch.object(install, "ensure_print_formats"),
+			patch.object(install, "ensure_tax_configuration"),
+			patch.object(install, "import_payment_terms"),
+			patch.object(install, "import_letter_head"),
+			patch.object(install, "import_default_settings") as settings,
+		):
 			install._import_configurations(initial_setup=True)
 		settings.assert_called_once_with()
 
@@ -173,13 +199,30 @@ class TestLetterHeadPreservation(unittest.TestCase):
 		self.enterContext(patch.object(letter_head.click, "echo"))
 		self.company = frappe._dict(name="Company", company_name="Company", phone_no="new")
 		self.previous = frappe._dict(name="Company", company_name="Company", phone_no="old")
-		self.doc = frappe._dict(name="Company - ERP Austria", content="header-old", footer="footer-old", source="HTML", footer_source="HTML", disabled=0)
+		self.doc = frappe._dict(
+			name="Company - ERP Austria",
+			content="header-old",
+			footer="footer-old",
+			source="HTML",
+			footer_source="HTML",
+			disabled=0,
+		)
 		self.doc.save = Mock()
 		self.doc.meta = SimpleNamespace(get_custom_fields=lambda: [])
-		self.framework.get_doc.side_effect = lambda doctype, name: self.company if doctype == "Company" else self.doc
+		self.framework.get_doc.side_effect = (
+			lambda doctype, name: self.company if doctype == "Company" else self.doc
+		)
 		self.framework.db.exists.return_value = True
-		self.enterContext(patch.object(letter_head, "_build_letter_head", side_effect=lambda company: f"header-{company.phone_no}"))
-		self.enterContext(patch.object(letter_head, "_build_footer_html", side_effect=lambda company: f"footer-{company.phone_no}"))
+		self.enterContext(
+			patch.object(
+				letter_head, "_build_letter_head", side_effect=lambda company: f"header-{company.phone_no}"
+			)
+		)
+		self.enterContext(
+			patch.object(
+				letter_head, "_build_footer_html", side_effect=lambda company: f"footer-{company.phone_no}"
+			)
+		)
 
 	def test_migration_preserves_existing_letter_head_without_known_old_generated_content(self):
 		letter_head._create_or_update_letter_head("Company")
@@ -192,8 +235,13 @@ class TestLetterHeadPreservation(unittest.TestCase):
 		self.doc.save.assert_called_once_with(ignore_permissions=True)
 
 	def test_company_change_preserves_custom_header_footer_sources_and_scripts(self):
-		for field, value in (("content", "Custom header"), ("footer", "Custom footer"), ("source", "Image"),
-			("header_script", "Custom script"), ("disabled", 1)):
+		for field, value in (
+			("content", "Custom header"),
+			("footer", "Custom footer"),
+			("source", "Image"),
+			("header_script", "Custom script"),
+			("disabled", 1),
+		):
 			with self.subTest(field=field):
 				old = self.doc.get(field)
 				self.doc[field] = value
@@ -223,7 +271,9 @@ class TestLetterHeadPreservation(unittest.TestCase):
 	def test_company_save_assigns_its_own_missing_letter_head_preserving_existing_choice(self):
 		self.company.get_doc_before_save = Mock(return_value=self.previous)
 		self.framework.db.get_value.return_value = 0
-		with patch.object(letter_head, "_create_or_update_letter_head", return_value="Company - ERP Austria") as create:
+		with patch.object(
+			letter_head, "_create_or_update_letter_head", return_value="Company - ERP Austria"
+		) as create:
 			letter_head.before_company_save(self.company)
 			self.assertEqual(self.company.default_letter_head, "Company - ERP Austria")
 			create.assert_called_once_with("Company", previous_company=self.previous, company=self.company)
@@ -256,7 +306,9 @@ class TestAddressTemplatePreservation(unittest.TestCase):
 	def test_new_layout_preserves_other_existing_default(self):
 		for existing_default in (True, False):
 			with self.subTest(existing_default=existing_default):
-				self.framework.db.exists.side_effect = lambda doctype, key: existing_default if isinstance(key, dict) else False
+				self.framework.db.exists.side_effect = (
+					lambda doctype, key: existing_default if isinstance(key, dict) else False
+				)
 				self.framework.get_doc.reset_mock()
 				address_templates.ensure_address_templates()
 				values = self.framework.get_doc.call_args.args[0]

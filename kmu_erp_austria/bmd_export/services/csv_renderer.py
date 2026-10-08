@@ -3,14 +3,14 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Iterable
 from datetime import date, datetime
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Iterable
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from frappe import _
 
 from kmu_erp_austria.bmd_export.services.constants import FIELD_REGISTRY
-
 
 _CONTROL_WHITESPACE = re.compile(r"[\r\n\t]+")
 
@@ -74,9 +74,7 @@ def render_value(field_name: str, value: Any, profile) -> str:
 	if definition.max_length and len(result) > definition.max_length:
 		raise CSVRenderError(
 			"FIELD_TOO_LONG",
-			_("BMD field {0} exceeds {1} characters.").format(
-				field_name, definition.max_length
-			),
+			_("BMD field {0} exceeds {1} characters.").format(field_name, definition.max_length),
 			{"field": field_name, "length": len(result)},
 		)
 	return result
@@ -86,9 +84,7 @@ def render_csv(rows: Iterable[dict[str, Any]], profile) -> bytes:
 	columns = profile_columns(profile)
 	unknown = set(columns) - set(FIELD_REGISTRY)
 	if unknown:
-		raise CSVRenderError(
-			"UNKNOWN_FIELD", _("Unknown BMD fields: {0}").format(", ".join(sorted(unknown)))
-		)
+		raise CSVRenderError("UNKNOWN_FIELD", _("Unknown BMD fields: {0}").format(", ".join(sorted(unknown))))
 	delimiter = "\t" if profile.delimiter == "\\t" else profile.delimiter
 	line_ending = "\r\n" if profile.line_ending == "CRLF" else "\n"
 	stream = io.StringIO(newline="")
@@ -108,7 +104,7 @@ def render_csv(rows: Iterable[dict[str, Any]], profile) -> bytes:
 				raise
 			raise CSVRenderError(
 				"INVALID_VALUE",
-				_("Unable to render BMD row {0}: {1}").format(row_number, exc),
+				_("Unable to render BMD row {0}: {1}").format(row_number, str(exc)),
 				{"row": row_number},
 			) from exc
 	try:

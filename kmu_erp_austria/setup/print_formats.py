@@ -6,14 +6,19 @@ from decimal import Decimal, InvalidOperation
 import click
 import frappe
 
-
 DOCUMENT_FIELDS = {"doctype", "name", "docstatus", "modified", "creation", "owner", "modified_by", "idx"}
 NUMBER_FIELDS = {"Check", "Int", "Float", "Currency", "Percent"}
 LEGACY_BOOLEAN_FIELDS = {"align_labels_right", "line_breaks", "show_section_headings"}
+JSON_RESOURCES = {"print_formats.json", "print_format_legacy_defaults.json"}
 
 
 def _read_formats(filename):
-	with open(frappe.get_app_path("kmu_erp_austria", "data", filename), encoding="utf-8") as source:
+	if filename not in JSON_RESOURCES:
+		raise ValueError("Unknown Print Format setup resource")
+	# Only allowlisted bundled resources can reach Frappe's app-path resolver.
+	with open(  # nosemgrep: frappe-security-file-traversal
+		frappe.get_app_path("kmu_erp_austria", "data", filename), encoding="utf-8"
+	) as source:
 		return json.load(source)
 
 
@@ -54,7 +59,9 @@ def ensure_print_formats():
 		name = definition["name"]
 		if not frappe.db.exists("Print Format", name):
 			values = {key: value for key, value in definition.items() if key not in DOCUMENT_FIELDS}
-			frappe.get_doc({"doctype": "Print Format", "name": name, **values}).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "Print Format", "name": name, **values}).insert(
+				ignore_permissions=True
+			)
 			continue
 		doc = frappe.get_doc("Print Format", name)
 		if _matches_format(doc, definition):
@@ -62,9 +69,9 @@ def ensure_print_formats():
 		legacy = previous.get(name)
 		# An earlier app version may already have imported the current layout
 		# with the old standard/module flags. That exact shape is also ours.
-		current_with_legacy_flags = {**definition, **{
-			key: legacy[key] for key in ("standard", "module")
-		}} if legacy else None
+		current_with_legacy_flags = (
+			{**definition, **{key: legacy[key] for key in ("standard", "module")}} if legacy else None
+		)
 		if not legacy or not (
 			_matches_format(doc, legacy) or _matches_format(doc, current_with_legacy_flags)
 		):
