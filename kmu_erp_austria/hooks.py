@@ -7,18 +7,14 @@ app_license = "mit"
 
 
 # Fixtures
-fixtures = [
-	{"dt": "Print Format", "filters": [["name", "in", ["Angebot - KMU ERP Austria", "Auftragsbestätigung - KMU ERP Austria",  "Lieferschein - KMU ERP Austria", "Ausgangsrechnung - KMU ERP Austria"]]]},
-	{"dt": "Role", "filters": [["name", "in", ["BMD Export User", "BMD Export Manager"]]]},
-	"Item Group",
-	"Tax Category",
-	"Address Template"
-]
+# Native seeding preserves existing roles, layouts and master-data child rows.
+# Frappe imports every physical fixtures/*.json using a forced reload.
+fixtures = []
 
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -118,6 +114,10 @@ doctype_list_js = {
 # ------------
 
 after_install = [
+	"kmu_erp_austria.setup.address_templates.ensure_address_templates",
+	"kmu_erp_austria.setup.print_formats.ensure_print_formats",
+	"kmu_erp_austria.setup.account_plan.register_account_plan_in_wizard",
+	"kmu_erp_austria.setup.tax_setup.ensure_tax_configuration",
 	"kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults",
 	"kmu_erp_austria.bmd_export.desktop.ensure_bmd_desktop_settings",
 ]
@@ -174,9 +174,12 @@ doc_events = {
 	"Desktop Layout": {
 		"before_save": "kmu_erp_austria.bmd_export.desktop.enforce_bmd_desktop_layout_visibility"
 	},
- 	"Company": {
- 		"on_update": "kmu_erp_austria.setup.letter_head.on_company_update"
- 	}
+	"Company": {
+		"before_save": "kmu_erp_austria.setup.letter_head.before_company_save",
+		"on_update": [
+			"kmu_erp_austria.setup.tax_setup.on_company_update",
+		]
+	}
 }
 
 # Scheduled Tasks
@@ -209,9 +212,9 @@ scheduler_events = {
 # ------------------------------
 #
 # Specify custom mixins to extend the standard doctype controller.
-# extend_doctype_class = {
-# 	"Task": "kmu_erp_austria.custom.task.CustomTaskMixin"
-# }
+extend_doctype_class = {
+	"Company": ["kmu_erp_austria.setup.company.CompanyTaxSetupMixin"],
+}
 
 # Overriding Methods
 # ------------------------------

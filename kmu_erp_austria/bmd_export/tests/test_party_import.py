@@ -158,6 +158,42 @@ class TestPartyImportPlanning(unittest.TestCase):
 		self.assertEqual(result["proposed_counter"], "300000")
 
 
+class TestPartyImportCountryAliases(unittest.TestCase):
+	def setUp(self):
+		self.countries = [frappe._dict(name="Austria", code="at"), frappe._dict(name="Germany", code="DE")]
+		self.get_all = self.enterContext(patch.object(frappe, "get_all", return_value=self.countries))
+		# Reproduce an English session and a German translation cache which has
+		# no dynamic country translations, without altering that shared cache.
+		self.enterContext(patch.object(frappe.local, "lang", "en", create=True))
+		self.enterContext(patch.object(party_import, "_", side_effect=lambda message, **kwargs: message))
+
+	def test_german_country_names_resolve_with_english_session_and_untranslated_cache(self):
+		lookup = party_import._country_lookup()
+		for alias, country in (("österreich", "Austria"), ("deutschland", "Germany"),
+			("at", "Austria"), ("de", "Germany"), ("austria", "Austria"), ("germany", "Germany")):
+			with self.subTest(alias=alias):
+				self.assertEqual(lookup[alias], country)
+		rows = party_import._read_rows("suppliers.csv", "konto;name;strasse;ort;land\n300001;Supplier;Street;Wien; Österreich \n".encode())
+		rows[0]["party"] = "SUP-1"
+		party_import._plan_address(rows[0], lookup, "Austria", {})
+		self.assertEqual((rows[0]["address"]["country"], rows[0]["address_status"]), ("Austria", "New"))
+		self.assertEqual(frappe.local.lang, "en")
+		self.get_all.assert_called_once_with("Country", fields=["name", "code"])
+
+	def test_native_country_ids_and_records_without_iso_codes_are_preserved(self):
+		self.get_all.return_value = [frappe._dict(name="Österreich", code="at"), frappe._dict(name="Custom Territory", code=None)]
+		lookup = party_import._country_lookup()
+		self.assertEqual(lookup["österreich"], "Österreich")
+		self.assertEqual(lookup["at"], "Österreich")
+		self.assertEqual(lookup["custom territory"], "Custom Territory")
+
+	def test_unknown_country_still_rejects_address(self):
+		row = {"party": "SUP-1", "address": {"address_line1": "Street", "city": "Wien", "country": "XX"}}
+		with self.assertRaisesRegex(ValueError, "Unknown address country: XX"):
+			party_import._plan_address(row, party_import._country_lookup(), "Austria", {})
+		self.assertNotIn("address_status", row)
+
+
 @unittest.skipUnless(getattr(frappe.local, "site", None), "requires an initialized Frappe site")
 class TestPartyImportTransactions(unittest.TestCase):
 	def setUp(self):

@@ -9,6 +9,7 @@ from pathlib import PurePath
 from uuid import uuid4
 
 import frappe
+from babel import Locale
 from frappe import _
 from frappe.utils import cint
 from openpyxl import load_workbook
@@ -114,8 +115,12 @@ def _address_text(value) -> str:
 
 def _country_lookup() -> dict[str, str]:
 	lookup = {}
+	german = Locale.parse("de")
 	for row in frappe.get_all("Country", fields=["name", "code"]):
-		for alias in (row.name, row.code, _(row.name), _(row.name, lang="de")):
+		# Frappe's cached country translations can use the session language even
+		# for an explicit German request. Resolve ISO aliases in German directly.
+		german_name = german.territories.get(str(row.code or "").strip().upper())
+		for alias in (row.name, row.code, _(row.name), _(row.name, lang="de"), german_name):
 			if alias:
 				lookup[str(alias).strip().casefold()] = row.name
 	return lookup

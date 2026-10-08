@@ -11,6 +11,17 @@ from kmu_erp_austria.bmd_export import setup
 
 
 class TestBMDSetupHooks(unittest.TestCase):
+	def setUp(self):
+		self.enterContext(patch.object(frappe, "db", new=Mock()))
+		self.enterContext(patch.object(
+			frappe, "local", new=SimpleNamespace(flags=frappe._dict(in_install=True, in_uninstall=False)),
+		))
+		self.print_formats = self.enterContext(patch("kmu_erp_austria.setup.print_formats.ensure_print_formats"))
+		self.print_alias = self.enterContext(patch.object(install, "ensure_print_formats"))
+		self.address_templates = self.enterContext(patch("kmu_erp_austria.setup.address_templates.ensure_address_templates"))
+		self.address_alias = self.enterContext(patch.object(install, "ensure_address_templates"))
+		self.letter_heads = self.enterContext(patch.object(install, "import_letter_head"))
+
 	def test_sources_are_installed_before_any_company_exists(self):
 		with (
 			patch.object(frappe.db, "exists", return_value=True),
@@ -29,6 +40,10 @@ class TestBMDSetupHooks(unittest.TestCase):
 			patch("kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults") as ensure_defaults,
 			patch("kmu_erp_austria.bmd_export.desktop.ensure_bmd_desktop_settings") as ensure_desktop,
 			patch.object(install, "app_setup") as app_setup,
+			patch.object(install, "ensure_tax_configuration") as ensure_tax_alias,
+			patch("kmu_erp_austria.setup.tax_setup.ensure_tax_configuration") as ensure_taxes,
+			patch.object(install, "register_account_plan_in_wizard") as register_alias,
+			patch("kmu_erp_austria.setup.account_plan.register_account_plan_in_wizard") as register_chart,
 			patch.object(frappe, "is_setup_complete", return_value=False),
 		):
 			for hook in hooks.after_install:
@@ -37,12 +52,22 @@ class TestBMDSetupHooks(unittest.TestCase):
 		ensure_defaults.assert_called_once_with()
 		ensure_desktop.assert_called_once_with()
 		app_setup.assert_not_called()
+		ensure_taxes.assert_called_once_with()
+		ensure_tax_alias.assert_not_called()
+		register_chart.assert_called_once_with()
+		register_alias.assert_not_called()
+		self.print_formats.assert_called_once_with()
+		self.address_templates.assert_called_once_with()
 
 	def test_migrate_initializes_defaults_before_erpnext_setup(self):
 		with (
 			patch("kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults") as ensure_defaults,
 			patch("kmu_erp_austria.bmd_export.desktop.ensure_bmd_desktop_settings") as ensure_desktop,
 			patch.object(install, "app_setup") as app_setup,
+			patch.object(install, "ensure_tax_configuration") as ensure_taxes,
+			patch("kmu_erp_austria.setup.tax_setup.ensure_tax_configuration"),
+			patch.object(install, "register_account_plan_in_wizard") as register_chart,
+			patch("kmu_erp_austria.setup.account_plan.register_account_plan_in_wizard") as register_dotted,
 			patch.object(frappe, "is_setup_complete", return_value=False),
 		):
 			for hook in hooks.after_migrate:
@@ -51,17 +76,52 @@ class TestBMDSetupHooks(unittest.TestCase):
 		ensure_defaults.assert_called_once_with()
 		ensure_desktop.assert_called_once_with()
 		app_setup.assert_not_called()
+		ensure_taxes.assert_called_once_with()
+		register_chart.assert_called_once_with()
+		register_dotted.assert_not_called()
+		self.print_alias.assert_called_once_with()
+		self.address_alias.assert_called_once_with()
+		self.letter_heads.assert_called_once_with()
 
 	def test_migrate_still_configures_companies_after_erpnext_setup(self):
 		with (
 			patch("kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults") as ensure_defaults,
 			patch.object(install, "app_setup") as app_setup,
+			patch.object(install, "ensure_tax_configuration") as ensure_taxes,
+			patch.object(install, "register_account_plan_in_wizard") as register_chart,
 			patch.object(frappe, "is_setup_complete", return_value=True),
 		):
 			install.after_migrate()
 
 		ensure_defaults.assert_called_once_with()
 		app_setup.assert_called_once_with()
+		ensure_taxes.assert_called_once_with()
+		register_chart.assert_called_once_with()
+		self.print_alias.assert_called_once_with()
+		self.address_alias.assert_called_once_with()
+		self.letter_heads.assert_called_once_with()
+
+	def test_migrate_refreshes_registered_chart_when_app_setup_is_already_complete(self):
+		with (
+			patch("kmu_erp_austria.bmd_export.setup.ensure_bmd_export_defaults"),
+			patch.object(install, "is_app_setup_completed", return_value=True),
+			patch.object(install, "_import_account_plan") as import_accounts,
+			patch.object(install, "_import_configurations") as import_configuration,
+			patch.object(install, "mark_app_setup_completed") as mark_setup,
+			patch.object(install, "register_account_plan_in_wizard") as register_chart,
+			patch.object(install, "ensure_tax_configuration") as ensure_taxes,
+			patch.object(frappe, "is_setup_complete", return_value=True),
+		):
+			install.after_migrate()
+
+		register_chart.assert_called_once_with()
+		ensure_taxes.assert_called_once_with()
+		import_accounts.assert_not_called()
+		import_configuration.assert_not_called()
+		mark_setup.assert_not_called()
+		self.print_alias.assert_called_once_with()
+		self.address_alias.assert_called_once_with()
+		self.letter_heads.assert_called_once_with()
 
 
 class TestBMDStandardProfile(unittest.TestCase):

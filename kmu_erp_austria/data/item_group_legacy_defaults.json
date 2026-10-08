@@ -1,0 +1,282 @@
+[
+  {
+    "item_group": "Arzneimittel",
+    "parent_item_group": "Products",
+    "income_account_number": "4030",
+    "expense_account_number": "5030",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Brennholz",
+    "parent_item_group": "Products",
+    "income_account_number": "4043",
+    "expense_account_number": "5033",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Bücher & Druckerzeugnisse",
+    "parent_item_group": "Products",
+    "income_account_number": "4030",
+    "expense_account_number": "5030",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Grundnahrungsmittel",
+    "parent_item_group": "Products",
+    "income_account_number": "4030",
+    "expense_account_number": "5030",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Kunstgegenstände & Sammlerstücke",
+    "parent_item_group": "Products",
+    "income_account_number": "4043",
+    "expense_account_number": "5033",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "parent_item_group": "Products",
+    "income_account_number": "4043",
+    "expense_account_number": "5033",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Lebende Tiere & Pflanzen",
+    "parent_item_group": "Products",
+    "income_account_number": "4043",
+    "expense_account_number": "5033",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Milch & Milchmischgetränke",
+    "parent_item_group": "Products",
+    "income_account_number": "4030",
+    "expense_account_number": "5030",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Milch & Milchmischgetränke (pflanzlich)",
+    "parent_item_group": "Products",
+    "income_account_number": "4030",
+    "expense_account_number": "5030",
+    "taxes": {
+      "Österreich": "AT USt 20%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Produkte Normalsteuersatz",
+    "parent_item_group": "Products",
+    "income_account_number": "4000",
+    "expense_account_number": "5000",
+    "taxes": {
+      "Österreich": "AT USt 20%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Speisen in der Gastronomie",
+    "parent_item_group": "Products",
+    "income_account_number": "4300",
+    "expense_account_number": "5410",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Beherbergung",
+    "parent_item_group": "Services",
+    "income_account_number": "4310",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Campingvermietung",
+    "parent_item_group": "Services",
+    "income_account_number": "4310",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Dienstleistung Normalsteuersatz",
+    "parent_item_group": "Services",
+    "income_account_number": "4000",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 20%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Elektronische Publikation",
+    "parent_item_group": "Services",
+    "income_account_number": "4030",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Filmvorführungen & Zirkus",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Gemeinnützige Leistungen",
+    "parent_item_group": "Services",
+    "income_account_number": "4095",
+    "expense_account_number": "5780",
+    "taxes": {
+      "Österreich": "AT USt 0%",
+      "Deutschland": "DE MwSt 0%"
+    }
+  },
+  {
+    "item_group": "Inland Luftbeförderung",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "7300",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Kranken- & Pflegeanstalten",
+    "parent_item_group": "Services",
+    "income_account_number": "4095",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 0%",
+      "Deutschland": "DE MwSt 0%"
+    }
+  },
+  {
+    "item_group": "Kulturelle Leistungen Theater Museum",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Künstlerische Tätigkeiten",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Müllbeseitigung & Abfallentsorgung",
+    "parent_item_group": "Services",
+    "income_account_number": "4030",
+    "expense_account_number": "7225",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Personenbeförderung Inland",
+    "parent_item_group": "Services",
+    "income_account_number": "4030",
+    "expense_account_number": "7300",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Reparatur Fahrräder Schuhe Kleidung",
+    "parent_item_group": "Services",
+    "income_account_number": "4030",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Schwimmbäder & Thermalbehandlung",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Sportveranstaltungen",
+    "parent_item_group": "Services",
+    "income_account_number": "4043",
+    "expense_account_number": "5700",
+    "taxes": {
+      "Österreich": "AT USt 13%",
+      "Deutschland": "DE MwSt 7%"
+    }
+  },
+  {
+    "item_group": "Vermietung Gewerblich",
+    "parent_item_group": "Services",
+    "income_account_number": "4850",
+    "expense_account_number": "7400",
+    "taxes": {
+      "Österreich": "AT USt 20%",
+      "Deutschland": "DE MwSt 19%"
+    }
+  },
+  {
+    "item_group": "Vermietung Wohnzwecke",
+    "parent_item_group": "Services",
+    "income_account_number": "4851",
+    "expense_account_number": "7401",
+    "taxes": {
+      "Österreich": "AT USt 10%",
+      "Deutschland": "DE MwSt 0%"
+    }
+  }
+]

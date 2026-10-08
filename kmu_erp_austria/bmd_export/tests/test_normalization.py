@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 
@@ -81,6 +81,129 @@ class TestApplicableItemTaxes(unittest.TestCase):
 			with self.subTest(rates=rates):
 				row = frappe._dict(base_net_amount=100, item_tax_template="Tax Template", item_tax_rate=rates)
 				self.assertEqual(_unmatched_item_tax_accounts(row, taxes, rows), ())
+
+
+class TestNativeTaxSnapshotsForBMD(unittest.TestCase):
+	def invoice_document(self, tax_type, category, item_templates):
+		from kmu_erp_austria.bmd_export.tests.test_item_tax_templates import TestNativeMixedTaxCalculation
+
+		doc = TestNativeMixedTaxCalculation().calculate(tax_type, category, item_templates)
+		for index, row in enumerate(doc.items, start=1):
+			row.update(
+				name=f"ROW-{index}", base_net_amount=row.net_amount, income_account="Sales - TEST",
+				expense_account="Expense - TEST", item_group="Group", description=f"Item {index}",
+				item_tax_template=f"{item_templates[index - 1]} - TEST" if item_templates[index - 1] else None,
+			)
+		for index, row in enumerate(doc.taxes, start=1):
+			row.name = f"TAX-{index}"
+		doc.item_wise_tax_details = [frappe._dict(
+			item_row=detail.item.name, tax_row=detail.tax.name,
+			rate=detail.rate, amount=detail.amount, taxable_amount=detail.taxable_amount,
+		) for detail in doc._item_wise_tax_details]
+		for fieldname, value in dict(
+			name="INV-TEST", docstatus=1, company="Test Company", currency="EUR",
+			customer="Customer", customer_name="Customer", supplier="Supplier", supplier_name="Supplier",
+			posting_date="2026-10-07", bill_date="2026-10-07", bill_no="Bill-1",
+			debit_to="Receivable - TEST", credit_to="Payable - TEST", tax_category=category,
+			is_return=0, return_against=None, modified="2026-10-07", remarks="Test Invoice",
+			has_permission=lambda *args: True,
+		).items():
+			setattr(doc, fieldname, value)
+		return doc
+
+	def load(self, doc, account_rates=None):
+		def cached_value(doctype, name, field):
+			if doctype == "Company":
+				return "EUR"
+			if field == "tax_rate":
+				return (account_rates or {}).get(name, 0)
+			return "Expense Account" if field == "account_type" else None
+
+		with (
+			patch("kmu_erp_austria.bmd_export.services.normalization.frappe.get_doc", return_value=doc),
+			patch("kmu_erp_austria.bmd_export.services.normalization.frappe.get_all", return_value=[]),
+			patch("kmu_erp_austria.bmd_export.services.normalization.frappe.get_cached_value", side_effect=cached_value),
+		):
+			return load_invoice(doc.doctype, doc.name)
+
+	def booking_lines(self, normalized, *, reverse_charge=False, zero=False):
+		from kmu_erp_austria.bmd_export.services.transform import build_booking_lines
+		from kmu_erp_austria.bmd_export.tests.test_transform import settings
+
+		def mapping(**criteria):
+			output_component = (criteria["erp_tax_account"] or "").startswith("35")
+			return SimpleNamespace(
+				amount_source="Zero" if zero else "ERP Item Tax Detail",
+				sign_rule="Zero" if zero else "Output-side Tax" if reverse_charge else (
+					"Standard Output Tax" if normalized.transaction_type == "Sales" else "Standard Input Tax"
+				),
+				export_tax=output_component if reverse_charge else 1,
+				tax_included_in_gross=not (reverse_charge or zero), bmd_tax_code="99",
+				default_branch="", oss_target_country="", oss_schema="", oss_uid="",
+			)
+
+		resolver = SimpleNamespace(
+			party=Mock(return_value="200000"), account=Mock(return_value="4000"),
+			dimensions=Mock(return_value={}), tax=Mock(side_effect=mapping),
+		)
+		return build_booking_lines(normalized, settings(), resolver), resolver.tax.call_args_list
+
+	def test_shared_account_mixed_rates_load_and_export_actual_item_details(self):
+		for direction, category, account, gross_sign, tax_sign in (
+			("Sales", "AT Verkauf", "3500 - TEST", 1, -1),
+			("Purchase", "AT Einkauf", "2500 - TEST", -1, 1),
+		):
+			with self.subTest(direction=direction):
+				doc = self.invoice_document(direction, category, [f"{category} 20%", f"{category} 10%"])
+				self.assertEqual(doc.taxes[0].rate, 0)
+				normalized = self.load(doc)
+				self.assertEqual([item.taxes[0].rate for item in normalized.items], [Decimal(20), Decimal(10)])
+				self.assertEqual([item.taxes[0].account for item in normalized.items], [account, account])
+				lines, lookups = self.booking_lines(normalized)
+				self.assertEqual({line.values["prozent"] for line in lines}, {Decimal(20), Decimal(10)})
+				self.assertEqual(sum(line.values["betrag"] for line in lines), Decimal(230 * gross_sign))
+				self.assertEqual(sum(line.values["steuer"] for line in lines), Decimal(30 * tax_sign))
+				self.assertEqual({call.kwargs["erp_tax_account"] for call in lookups}, {account})
+
+	def test_reverse_charge_loads_both_components_and_exports_only_output_tax(self):
+		for category, template, accounts in (
+			("EU Waren Einkauf", "EU Erwerb 20%", ("2501 - TEST", "3501 - TEST")),
+			("EU Dienstleistung Einkauf", "EU Dienstleistung Einkauf 20%", ("2508 - TEST", "3508 - TEST")),
+		):
+			with self.subTest(category=category):
+				normalized = self.load(self.invoice_document("Purchase", category, [template]))
+				self.assertEqual([tax.account for tax in normalized.items[0].taxes], list(accounts))
+				self.assertEqual([tax.rate for tax in normalized.items[0].taxes], [Decimal(20), Decimal(20)])
+				self.assertEqual([tax.amount for tax in normalized.items[0].taxes], [Decimal(20), Decimal(-20)])
+				lines, lookups = self.booking_lines(normalized, reverse_charge=True)
+				self.assertEqual(len(lines), 1)
+				self.assertEqual(lines[0].values["betrag"], Decimal("-100.00"))
+				self.assertEqual(lines[0].values["steuer"], Decimal("-20.00"))
+				self.assertEqual({call.kwargs["erp_tax_account"] for call in lookups}, set(accounts))
+
+	def test_empty_eu_sales_template_uses_category_specific_zero_account_fallback(self):
+		for category in ("EU Waren Verkauf", "EU Dienstleistung Verkauf"):
+			with self.subTest(category=category):
+				normalized = self.load(self.invoice_document("Sales", category, [None]))
+				self.assertEqual(normalized.items[0].taxes, ())
+				lines, lookups = self.booking_lines(normalized, zero=True)
+				self.assertEqual(lines[0].values["betrag"], Decimal("100.00"))
+				self.assertEqual(lines[0].values["steuer"], Decimal("0.00"))
+				self.assertEqual(lookups[0].kwargs["tax_category"], category)
+				self.assertIsNone(lookups[0].kwargs["erp_tax_account"])
+
+	def test_preserved_rates_on_disabled_legacy_accounts_keep_historic_zero_selection(self):
+		doc = self.invoice_document(
+			"Sales", "AT Verkauf", ["AT Verkauf befreit"],
+		)
+		doc.taxes = [frappe._dict(name=f"TAX-{rate}", account_head=f"350{rate:02d} - TEST", rate=0, disabled=1)
+			for rate in (20, 10, 0)]
+		doc.item_wise_tax_details = [frappe._dict(
+			item_row="ROW-1", tax_row=row.name, rate=0, amount=0, taxable_amount=100,
+		) for row in doc.taxes]
+		doc.items[0].item_tax_rate = '{"35000 - TEST": 0}'
+		normalized = self.load(doc, {"35020 - TEST": 20, "35010 - TEST": 10, "35000 - TEST": 0})
+		self.assertEqual([tax.account for tax in normalized.items[0].taxes], ["35000 - TEST"])
 
 
 class TestStockItemBMDAccount(unittest.TestCase):
