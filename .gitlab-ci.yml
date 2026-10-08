@@ -1,46 +1,143 @@
 stages:
   - test
 
+variables:
+  FRAPPE_BRANCH: "version-16"
+  ERPNEXT_BRANCH: "version-16"
+  BENCH_DIR: "/home/frappe/frappe-bench"
+  TEST_SITE: "test_kmu_erp_austria"
+  DB_HOST: "mariadb"
+  DB_ROOT_PASSWORD: "root"
+
 test:
   stage: test
-  image: frappe/bench:latest
+  # Official Bench image with Python 3.14, Node 24 and the non-root frappe user.
+  image: frappe/bench:v5.31.0
+  timeout: 45m
 
   services:
     - name: mariadb:11.8
       alias: mariadb
+      command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
       variables:
-        MYSQL_ROOT_PASSWORD: "root"
-    - name: redis:alpine
+        MARIADB_ROOT_PASSWORD: "$DB_ROOT_PASSWORD"
+        MARIADB_ROOT_HOST: "%"
+    - name: redis:7.4-alpine
       alias: redis-cache
-    - name: redis:alpine
+    - name: redis:7.4-alpine
       alias: redis-queue
 
-  variables:
-    DB_HOST: "mariadb"
-
   before_script:
-    - bench init /home/frappe/frappe-bench
+    - mkdir -p "$CI_PROJECT_DIR/test-results"
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - >-
+      bench init "$BENCH_DIR"
       --skip-redis-config-generation
-      --frappe-branch version-16
-      --python python3
+      --frappe-branch "$FRAPPE_BRANCH"
+      --python python3.14
+      --no-backups
       --skip-assets
-    - cd /home/frappe/frappe-bench
+    - cd "$BENCH_DIR"
     - bench set-config -g redis_cache redis://redis-cache:6379
     - bench set-config -g redis_queue redis://redis-queue:6379
-    - bench new-site test.localhost
-      --db-host ${DB_HOST}
+    - bench set-config -g redis_socketio redis://redis-queue:6379
+    - bench get-app erpnext --branch "$ERPNEXT_BRANCH" --skip-assets
+    # Use the exact GitLab checkout, including merge commits and tags.
+    - bench get-app --soft-link --skip-assets "$CI_PROJECT_DIR"
+    - bench setup requirements --dev
+    - |
+      for attempt in $(seq 1 60); do
+        if mariadb --host="$DB_HOST" --user=root --password="$DB_ROOT_PASSWORD" \
+          --execute="SELECT 1" >/dev/null 2>&1; then
+          break
+        fi
+        if [ "$attempt" -eq 60 ]; then
+          echo "MariaDB did not become ready within 60 seconds." >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      for redis_host in redis-cache redis-queue; do
+        for attempt in $(seq 1 60); do
+          if [ "$(redis-cli -h "$redis_host" ping 2>/dev/null)" = "PONG" ]; then
+            break
+          fi
+          if [ "$attempt" -eq 60 ]; then
+            echo "$redis_host did not become ready within 60 seconds." >&2
+            exit 1
+          fi
+          sleep 1
+        done
+      done
+    - >-
+      bench new-site "$TEST_SITE"
+      --db-type mariadb
+      --db-host "$DB_HOST"
       --db-port 3306
-      --db-root-password root
+      --db-root-password "$DB_ROOT_PASSWORD"
       --admin-password admin
-      --no-mariadb-socket
-    - bench get-app erpnext --branch version-16
-    - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@code.ransoft.at/".insteadOf "https://code.ransoft.at/"
-    - bench get-app koolcontrol_frappe_backend $CI_PROJECT_URL --branch $CI_COMMIT_REF_NAME
-    - bench setup requirements
-    - bench --site test.localhost install-app erpnext kmu_erp_austria
+      --mariadb-user-host-login-scope '%'
+    - bench --site "$TEST_SITE" install-app erpnext
+    - bench --site "$TEST_SITE" install-app kmu_erp_austria
+    - bench --site "$TEST_SITE" set-config allow_tests 1 --parse
+    - bench --site "$TEST_SITE" disable-scheduler
+    - bench build --production
+    - bench --site "$TEST_SITE" migrate
 
   script:
-    - echo "Running Unit Tests..."
-    - cd /home/frappe/frappe-bench
-    - bench --site test.localhost set-config allow_tests true
-    - bench --site test.localhost run-tests --app kmu_erp_austria
+    - >-
+      bench --site "$TEST_SITE" run-tests
+      --app kmu_erp_austria
+      --junit-xml-output "$CI_PROJECT_DIR/test-results/frappe.xml"
+
+  after_script:
+    - mkdir -p "$CI_PROJECT_DIR/test-results/logs"
+    - |
+      if [ -d "$BENCH_DIR/logs" ]; then
+        cp -a "$BENCH_DIR/logs/." "$CI_PROJECT_DIR/test-results/logs/"
+      fi
+      if [ -d "$BENCH_DIR/sites/$TEST_SITE/logs" ]; then
+        mkdir -p "$CI_PROJECT_DIR/test-results/logs/site"
+        cp -a "$BENCH_DIR/sites/$TEST_SITE/logs/." "$CI_PROJECT_DIR/test-results/logs/site/"
+      fi
+    # Frappe v16 emits a separate XML document for each test category.
+    # GitLab requires one valid document containing all test suites.
+    - |
+      python3.14 - "$CI_PROJECT_DIR/test-results/frappe.xml" <<'PY'
+      import re
+      import sys
+      import xml.etree.ElementTree as ET
+      from pathlib import Path
+
+      report = Path(sys.argv[1])
+      if report.is_file() and report.stat().st_size:
+          content = re.sub(
+              r"<!\[CDATA\[.*?\]\]>|<\?xml[^>]*\?>",
+              lambda match: match.group(0) if match.group(0).startswith("<![CDATA[") else "",
+              report.read_text(encoding="utf-8"),
+              flags=re.DOTALL,
+          )
+          merged = ET.Element("testsuites")
+          for root in ET.fromstring(f"<reports>{content}</reports>"):
+              if root.tag == "testsuites":
+                  merged.extend(root)
+              else:
+                  merged.append(root)
+          ET.ElementTree(merged).write(report, encoding="utf-8", xml_declaration=True)
+      PY
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - test-results/
+    reports:
+      junit: test-results/frappe.xml
+
+test-javascript:
+  stage: test
+  image: node:24-bookworm-slim
+  script:
+    - |
+      for test_file in kmu_erp_austria/bmd_export/tests/test_*.js; do
+        node "$test_file" || exit 1
+      done
