@@ -1,19 +1,184 @@
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: "$CI_COMMIT_TAG"
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: "$CI_COMMIT_BRANCH"
+
 stages:
+  - validate
+  - security
   - test
+  - package
+
+default:
+  interruptible: true
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - runner_external_dependency_failure
+      - runner_interrupted
 
 variables:
+  APP_NAME: "kmu_erp_austria"
   FRAPPE_BRANCH: "version-16"
   ERPNEXT_BRANCH: "version-16"
-  BENCH_DIR: "/home/frappe/frappe-bench"
+  # Keep Bench outside the soft-linked checkout and isolate concurrent jobs.
+  BENCH_DIR: "/home/frappe/ci-bench-$CI_JOB_ID"
   TEST_SITE: "test_kmu_erp_austria"
   DB_HOST: "mariadb"
   DB_ROOT_PASSWORD: "root"
+  AUDIT_ENV: "/tmp/kmu-pip-audit-$CI_JOB_ID"
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
+  UV_CACHE_DIR: "$CI_PROJECT_DIR/.cache/uv"
+  YARN_CACHE_FOLDER: "$CI_PROJECT_DIR/.cache/yarn"
+  GIT_DEPTH: "0"
+  AST_ENABLE_MR_PIPELINES: "true"
+  SAST_EXCLUDED_PATHS: ".cache,node_modules,dist,test-results"
 
-test:
-  stage: test
+# Explicit job rules also include custom jobs in merge-request pipelines.
+.pipeline_job:
+  timeout: 45m
+  rules:
+    - when: on_success
+
+.cached_job:
+  cache:
+    key:
+      files:
+        - .pre-commit-config.yaml
+        - pyproject.toml
+      prefix: "$CI_JOB_NAME_SLUG"
+    paths:
+      - .cache/pip/
+      - .cache/pre-commit/
+      - .cache/uv/
+      - .cache/yarn/
+
+.bench_job:
+  extends: [.pipeline_job, .cached_job]
   # Official Bench image with Python 3.14, Node 24 and the non-root frappe user.
   image: frappe/bench:v5.31.0
+
+.quality_base:
+  extends: .bench_job
+  stage: validate
+  before_script:
+    - python3.14 --version
+    - node --version
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - python3.14 -m pip install --user "pre-commit>=4,<5"
+
+quality:
+  extends: .quality_base
+  script:
+    - python3.14 -m compileall -q -f "$APP_NAME" scripts/ci
+    - python3.14 -m unittest discover -s tests -p 'test_ci_*.py'
+    - |
+      for hook in check-merge-conflict check-ast check-json check-toml check-yaml debug-statements; do
+        pre-commit run "$hook" --all-files || exit 1
+      done
+    - |
+      baseline="$(python3.14 scripts/ci/baseline.py)" || exit "$?"
+      if [ -n "$baseline" ]; then
+        pre-commit run --from-ref "$baseline" --to-ref HEAD --show-diff-on-failure
+      else
+        # Integrity checks above always block; existing formatting debt is reported.
+        pre-commit run --all-files --show-diff-on-failure || status=$?
+        if [ "${status:-0}" -ne 0 ] && [ "${status:-0}" -ne 1 ]; then
+          exit "$status"
+        fi
+      fi
+
+quality_full:
+  extends: .quality_base
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - pre-commit run --all-files --show-diff-on-failure
+
+# Native analyzers preserve GitLab report ingestion. Technical failures block;
+# findings themselves are reported without failing the native scanner jobs.
+sast:
+  stage: security
+
+.sast-analyzer:
+  allow_failure: false
   timeout: 45m
+
+.secret-analyzer:
+  stage: security
+  allow_failure: false
+  timeout: 45m
+
+secret_detection:
+  variables:
+    # The included template otherwise overrides the global clone depth with 50.
+    GIT_DEPTH: "0"
+
+frappe_semgrep:
+  extends: .pipeline_job
+  stage: security
+  image:
+    name: semgrep/semgrep:1.172.0
+    entrypoint: [""]
+  variables:
+    SEMGREP_SEND_METRICS: "off"
+    FRAPPE_SEMGREP_REVISION: "81a6e3d47a328249e8ddf04c586e493dd5553002"
+  before_script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - mkdir -p test-results
+  script:
+    - |
+      rules_dir="$(mktemp -d)" || exit "$?"
+      git init --quiet "$rules_dir" || exit "$?"
+      git -C "$rules_dir" fetch --quiet --depth 1 https://github.com/frappe/semgrep-rules.git "$FRAPPE_SEMGREP_REVISION" || exit "$?"
+      git -C "$rules_dir" checkout --quiet --detach FETCH_HEAD || exit "$?"
+      baseline="$(python scripts/ci/baseline.py)" || exit "$?"
+      if [ -n "$baseline" ]; then
+        set -- --baseline-commit "$baseline" --error
+      else
+        set --
+        echo "Full Semgrep scan: existing findings are informational."
+      fi
+      semgrep scan --strict --metrics=off --disable-version-check --no-rewrite-rule-ids \
+        --config "$rules_dir/rules" \
+        --config r/python.lang.correctness \
+        --json-output test-results/semgrep.json \
+        --gitlab-sast-output test-results/frappe-sast.json \
+        "$@" "$APP_NAME" scripts/ci || scan_status=$?
+      python - <<'PY' || exit "$?"
+      import json
+      from pathlib import Path
+
+      report = json.loads(Path("test-results/semgrep.json").read_text())
+      if report.get("errors"):
+          raise SystemExit("Semgrep did not complete all checks; inspect the scan report.")
+      PY
+      exit "${scan_status:-0}"
+  artifacts:
+    access: developer
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-results/semgrep.json
+      - test-results/frappe-sast.json
+    reports:
+      sast: test-results/frappe-sast.json
+
+test:
+  extends: .bench_job
+  stage: test
 
   services:
     - name: mariadb:11.8
@@ -45,6 +210,10 @@ test:
     # Use the exact GitLab checkout, including merge commits and tags.
     - bench get-app --soft-link --skip-assets "$CI_PROJECT_DIR"
     - bench setup requirements --dev
+    - bench pip install "coverage[toml]>=7.6,<8"
+    # Keep the auditing tool separate from the environment being audited.
+    - python3.14 -m venv "$AUDIT_ENV"
+    - '"$AUDIT_ENV/bin/python" -m pip install "pip-audit>=2.9,<3"'
     - |
       for attempt in $(seq 1 60); do
         if mariadb --host="$DB_HOST" --user=root --password="$DB_ROOT_PASSWORD" \
@@ -78,17 +247,39 @@ test:
       --admin-password admin
       --mariadb-user-host-login-scope '%'
     - bench --site "$TEST_SITE" install-app erpnext
-    - bench --site "$TEST_SITE" install-app kmu_erp_austria
+    - bench --site "$TEST_SITE" install-app "$APP_NAME"
     - bench --site "$TEST_SITE" set-config allow_tests 1 --parse
     - bench --site "$TEST_SITE" disable-scheduler
     - bench build --production
     - bench --site "$TEST_SITE" migrate
 
   script:
-    - >-
-      bench --site "$TEST_SITE" run-tests
-      --app kmu_erp_austria
-      --junit-xml-output "$CI_PROJECT_DIR/test-results/frappe.xml"
+    - |
+      cd "$BENCH_DIR/sites"
+      COVERAGE_FILE="$CI_PROJECT_DIR/test-results/.coverage" \
+        "$BENCH_DIR/env/bin/python" -m coverage run \
+        --branch --source="$CI_PROJECT_DIR/$APP_NAME" \
+        --omit="*/tests/*,*/test_*.py" \
+        -m frappe.utils.bench_helper \
+        frappe --site "$TEST_SITE" run-tests --app "$APP_NAME" \
+        --junit-xml-output "$CI_PROJECT_DIR/test-results/frappe.xml" || test_status=$?
+
+      # Reporting from the checkout gives GitLab repository-relative filenames.
+      cd "$CI_PROJECT_DIR"
+      COVERAGE_FILE="$CI_PROJECT_DIR/test-results/.coverage" \
+        "$BENCH_DIR/env/bin/python" -m coverage report --show-missing || report_status=$?
+      COVERAGE_FILE="$CI_PROJECT_DIR/test-results/.coverage" \
+        "$BENCH_DIR/env/bin/python" -m coverage xml \
+        -o "$CI_PROJECT_DIR/test-results/coverage.xml" || report_status=$?
+
+      PATH="$AUDIT_ENV/bin:$PATH" python3.14 scripts/ci/audit_dependencies.py \
+        --python "$BENCH_DIR/env/bin/python" \
+        --output "$CI_PROJECT_DIR/test-results/dependencies.cdx.json" || audit_status=$?
+
+      if [ "${test_status:-0}" -ne 0 ]; then exit "$test_status"; fi
+      if [ "${report_status:-0}" -ne 0 ]; then exit "$report_status"; fi
+      exit "${audit_status:-0}"
+  coverage: '/TOTAL.*\s+(\d+(?:\.\d+)?%)/'
 
   after_script:
     - mkdir -p "$CI_PROJECT_DIR/test-results/logs"
@@ -126,14 +317,20 @@ test:
           ET.ElementTree(merged).write(report, encoding="utf-8", xml_declaration=True)
       PY
   artifacts:
+    access: developer
     when: always
-    expire_in: 1 week
+    expire_in: 14 days
     paths:
       - test-results/
     reports:
       junit: test-results/frappe.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: test-results/coverage.xml
+      cyclonedx: test-results/dependencies.cdx.json
 
 test-javascript:
+  extends: .pipeline_job
   stage: test
   image: node:24-bookworm-slim
   script:
@@ -141,3 +338,16 @@ test-javascript:
       for test_file in kmu_erp_austria/bmd_export/tests/test_*.js; do
         node "$test_file" || exit 1
       done
+
+package:
+  extends: [.pipeline_job, .cached_job]
+  stage: package
+  image: python:3.14-slim-bookworm
+  script:
+    - python -m pip install "build>=1.2,<2" "twine>=6,<7"
+    - python -m build
+    - python -m twine check dist/*
+  artifacts:
+    expire_in: 30 days
+    paths:
+      - dist/
