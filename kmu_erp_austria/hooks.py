@@ -57,7 +57,11 @@ doctype_js = {
 	"BMD Account": "public/js/bmd_form.js",
 	"BMD Account Mapping": "public/js/bmd_form.js",
 	"BMD Dimension Mapping": "public/js/bmd_form.js",
-	"BMD Export Batch": ["public/js/bmd_form.js", "public/js/bmd_export_errors.js", "public/js/bmd_account_preview.js"],
+	"BMD Export Batch": [
+		"public/js/bmd_form.js",
+		"public/js/bmd_export_errors.js",
+		"public/js/bmd_account_preview.js",
+	],
 	"BMD Export Batch Item": ["public/js/bmd_form.js", "public/js/bmd_account_preview.js"],
 	"BMD Export Profile": "public/js/bmd_form.js",
 	"BMD Export Settings": "public/js/bmd_form.js",
@@ -181,29 +185,27 @@ doc_events = {
 		"before_save": "kmu_erp_austria.setup.letter_head.before_company_save",
 		"on_update": [
 			"kmu_erp_austria.setup.tax_setup.on_company_update",
-		]
-	}
+		],
+	},
 }
 
 # Scheduled Tasks
 # ---------------
 
 scheduler_events = {
-# 	"all": [
-# 		"kmu_erp_austria.tasks.all"
-# 	],
-	"daily": [
-		"kmu_erp_austria.bmd_export.services.retention.cleanup_expired_artifacts"
-	],
-# 	"hourly": [
-# 		"kmu_erp_austria.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"kmu_erp_austria.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"kmu_erp_austria.tasks.monthly"
-# 	],
+	# 	"all": [
+	# 		"kmu_erp_austria.tasks.all"
+	# 	],
+	"daily": ["kmu_erp_austria.bmd_export.services.retention.cleanup_expired_artifacts"],
+	# 	"hourly": [
+	# 		"kmu_erp_austria.tasks.hourly"
+	# 	],
+	# 	"weekly": [
+	# 		"kmu_erp_austria.tasks.weekly"
+	# 	],
+	# 	"monthly": [
+	# 		"kmu_erp_austria.tasks.monthly"
+	# 	],
 }
 
 # Testing
