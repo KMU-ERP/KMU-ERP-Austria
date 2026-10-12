@@ -365,7 +365,11 @@ class TestNativePrintRendering(unittest.TestCase):
 		}
 
 	def native_template(self):
-		environment = Environment(loader=FileSystemLoader(frappe.get_app_path("frappe")))
+		# Match native Frappe rendering of HTML fields using only bundled
+		# templates and trusted test fixtures, never request input.
+		environment = Environment(  # nosemgrep: bandit.B701
+			loader=FileSystemLoader(frappe.get_app_path("frappe")), autoescape=False
+		)
 		environment.filters["len"] = len
 		environment.globals.update(
 			{

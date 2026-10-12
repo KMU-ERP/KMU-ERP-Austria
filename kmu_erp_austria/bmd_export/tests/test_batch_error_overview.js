@@ -6,8 +6,10 @@ const vm = require("node:vm");
 
 const app = path.resolve(__dirname, "../..");
 const escape_html = (value) =>
-	String(value).replace(/[&<>"']/g, (character) =>
-		({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]
+	String(value).replace(
+		/[&<>"']/g,
+		(character) =>
+			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character])
 	);
 const frappe = {
 	bmd_export: {},
@@ -16,12 +18,16 @@ const frappe = {
 	utils: {
 		escape_html,
 		get_form_link(doctype, name) {
-			return `/desk/${doctype.toLowerCase().replaceAll(" ", "-")}/${encodeURIComponent(name)}`;
+			return `/desk/${doctype.toLowerCase().replaceAll(" ", "-")}/${encodeURIComponent(
+				name
+			)}`;
 		},
 	},
 };
 const context = vm.createContext({ frappe, __: (message) => message });
 function load(relative_path) {
+	// All callers supply fixed repository test fixture paths; no user input.
+	// nosemgrep: eslint.detect-non-literal-fs-filename
 	vm.runInContext(fs.readFileSync(path.join(app, relative_path), "utf8"), context, {
 		filename: relative_path,
 	});
@@ -40,7 +46,11 @@ function fixture_errors() {
 			["Supplier mapping missing", { party_type: "Supplier", party: "BAUHAUS" }],
 			[
 				"Cost center mapping missing",
-				{ source_type: "Cost Center", source_field: "cost_center", source_value: "Haupt - KEA" },
+				{
+					source_type: "Cost Center",
+					source_field: "cost_center",
+					source_value: "Haupt - KEA",
+				},
 			],
 			[
 				"Tax mapping missing",
@@ -50,7 +60,11 @@ function fixture_errors() {
 			errors.push({
 				code: "MISSING_MAPPING",
 				message,
-				context: { ...details, invoice_name: voucher_name, invoice_type: "Purchase Invoice" },
+				context: {
+					...details,
+					invoice_name: voucher_name,
+					invoice_type: "Purchase Invoice",
+				},
 				voucher_type: "Purchase Invoice",
 				voucher_name,
 			});
@@ -92,36 +106,54 @@ test("eight invoice errors produce five actionable tasks with both invoice links
 	assert.match(html, /Required setup before export/);
 	assert.match(html, /Other validation errors/);
 	for (const mapping of ["party", "dimension", "tax"]) {
-		assert.match(html, new RegExp(`/desk/bmd-${mapping}-mapping`));
+		assert.ok(html.includes(`/desk/bmd-${mapping}-mapping`));
 	}
-	const supplier_task = html.match(/<li\b[^>]*><strong>Supplier mapping missing[\s\S]*?<\/li>/)[0];
+	const supplier_task = html.match(
+		/<li\b[^>]*><strong>Supplier mapping missing[\s\S]*?<\/li>/
+	)[0];
 	for (const invoice of ["ACC-PINV-00001", "ACC-PINV-00002"]) {
-		assert.match(supplier_task, new RegExp(`/desk/purchase-invoice/${invoice}`));
+		assert.ok(supplier_task.includes(`/desk/purchase-invoice/${invoice}`));
 	}
-	const tax_component_task = html.match(/<li\b[^>]*><strong>Duplicate tax components[\s\S]*?<\/li>/)[0];
+	const tax_component_task = html.match(
+		/<li\b[^>]*><strong>Duplicate tax components[\s\S]*?<\/li>/
+	)[0];
 	assert.doesNotMatch(tax_component_task, /bmd-tax-mapping/);
 });
 
 test("duplicate errors and reordered context keys do not repeat tasks or invoice links", () => {
 	const errors = fixture_errors();
-	errors.push({ ...errors[0], context: Object.fromEntries(Object.entries(errors[0].context).reverse()) });
-	const html = frappe.bmd_export.render_errors(blocked_doc({ validation_log: JSON.stringify(errors) }));
+	errors.push({
+		...errors[0],
+		context: Object.fromEntries(Object.entries(errors[0].context).reverse()),
+	});
+	const html = frappe.bmd_export.render_errors(
+		blocked_doc({ validation_log: JSON.stringify(errors) })
+	);
 	assert.equal((html.match(/<li\b/g) || []).length, 5);
-	const supplier_task = html.match(/<li\b[^>]*><strong>Supplier mapping missing[\s\S]*?<\/li>/)[0];
-	assert.equal((supplier_task.match(/href="\/desk\/purchase-invoice\/ACC-PINV-00001"/g) || []).length, 1);
+	const supplier_task = html.match(
+		/<li\b[^>]*><strong>Supplier mapping missing[\s\S]*?<\/li>/
+	)[0];
+	assert.equal(
+		(supplier_task.match(/href="\/desk\/purchase-invoice\/ACC-PINV-00001"/g) || []).length,
+		1
+	);
 });
 
 test("invoice names, error messages, codes and context cannot insert executable HTML", () => {
 	const payload = '"><img src=x onerror=alert(1)>';
-	const html = frappe.bmd_export.render_errors(blocked_doc({
-		validation_log: JSON.stringify([{
-			code: payload,
-			message: payload,
-			context: { [payload]: payload, party_type: "Supplier", party: payload },
-			voucher_type: "Purchase Invoice",
-			voucher_name: payload,
-		}]),
-	}));
+	const html = frappe.bmd_export.render_errors(
+		blocked_doc({
+			validation_log: JSON.stringify([
+				{
+					code: payload,
+					message: payload,
+					context: { [payload]: payload, party_type: "Supplier", party: payload },
+					voucher_type: "Purchase Invoice",
+					voucher_name: payload,
+				},
+			]),
+		})
+	);
 	assert.doesNotMatch(html, /<img\b/);
 	assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 	assert.match(html, /href="\/desk\/purchase-invoice\/%22%3E%3Cimg/);
@@ -129,15 +161,24 @@ test("invoice names, error messages, codes and context cannot insert executable 
 
 test("stock export account errors link to the item default and distinguish the invoice account", () => {
 	for (const code of ["STOCK_ITEM_ACCOUNT_REQUIRED", "INVALID_STOCK_ITEM_ACCOUNT"]) {
-		const html = frappe.bmd_export.render_errors(blocked_doc({
-			validation_log: JSON.stringify([{
-				code, message: "Review the stock item account", voucher_type: "Purchase Invoice",
-				voucher_name: "ACC-PINV-00003", context: {
-					item_code: "Rapid Ringklammern F222", erpnext_account: "5000 - Purchases - KEA",
-					invoice_account: "3310 - Clearing - KEA", account_source: "Item Default",
-				},
-			}]),
-		}));
+		const html = frappe.bmd_export.render_errors(
+			blocked_doc({
+				validation_log: JSON.stringify([
+					{
+						code,
+						message: "Review the stock item account",
+						voucher_type: "Purchase Invoice",
+						voucher_name: "ACC-PINV-00003",
+						context: {
+							item_code: "Rapid Ringklammern F222",
+							erpnext_account: "5000 - Purchases - KEA",
+							invoice_account: "3310 - Clearing - KEA",
+							account_source: "Item Default",
+						},
+					},
+				]),
+			})
+		);
 		assert.match(html, /\/desk\/item\/Rapid%20Ringklammern%20F222/);
 		assert.match(html, /Review Item Account Default/);
 		assert.match(html, /ERPNext Invoice Account: 3310 - Clearing - KEA/);
@@ -147,12 +188,22 @@ test("stock export account errors link to the item default and distinguish the i
 });
 
 test("missing BMD mappings of stock defaults link to mappings, retaining the item and invoice context", () => {
-	const html = frappe.bmd_export.render_errors(blocked_doc({ validation_log: JSON.stringify([{
-		code: "MISSING_MAPPING", message: "Missing account mapping", context: {
-			erpnext_account: "5000 - Purchases - KEA", invoice_account: "3310 - Clearing - KEA",
-			item_code: "Rapid Ringklammern F222", account_source: "Item Default",
-		},
-	}]) }));
+	const html = frappe.bmd_export.render_errors(
+		blocked_doc({
+			validation_log: JSON.stringify([
+				{
+					code: "MISSING_MAPPING",
+					message: "Missing account mapping",
+					context: {
+						erpnext_account: "5000 - Purchases - KEA",
+						invoice_account: "3310 - Clearing - KEA",
+						item_code: "Rapid Ringklammern F222",
+						account_source: "Item Default",
+					},
+				},
+			]),
+		})
+	);
 	assert.match(html, /href="\/desk\/bmd-account-mapping"/);
 	assert.match(html, /ERPNext Invoice Account: 3310 - Clearing - KEA/);
 	assert.match(html, /Export Mapping Account: 5000 - Purchases - KEA/);
@@ -160,27 +211,46 @@ test("missing BMD mappings of stock defaults link to mappings, retaining the ite
 
 test("malformed or empty logs retain a visible escaped failure explanation", () => {
 	for (const validation_log of [undefined, "", "[", "null", "{}", "[]"]) {
-		const html = frappe.bmd_export.render_errors(blocked_doc({
-			status: "Failed",
-			validation_log,
-			error_message: "Cannot export <invoice>",
-		}));
+		const html = frappe.bmd_export.render_errors(
+			blocked_doc({
+				status: "Failed",
+				validation_log,
+				error_message: "Cannot export <invoice>",
+			})
+		);
 		assert.match(html, /The export failed\./);
 		assert.match(html, /Cannot export &lt;invoice&gt;/);
 	}
-	assert.doesNotThrow(() => frappe.bmd_export.render_errors(blocked_doc({
-		validation_log: '[null,"<img>",17,["<svg>"]]',
-	})));
-	assert.doesNotMatch(frappe.bmd_export.render_errors(blocked_doc({
-		validation_log: '[null,"<img>",17,["<svg>"]]',
-	})), /<(?:img|svg)\b/);
+	assert.doesNotThrow(() =>
+		frappe.bmd_export.render_errors(
+			blocked_doc({
+				validation_log: '[null,"<img>",17,["<svg>"]]',
+			})
+		)
+	);
+	assert.doesNotMatch(
+		frappe.bmd_export.render_errors(
+			blocked_doc({
+				validation_log: '[null,"<img>",17,["<svg>"]]',
+			})
+		),
+		/<(?:img|svg)\b/
+	);
 });
 
 test("batch list title field must refer to an actual metadata field", () => {
-	const meta = JSON.parse(fs.readFileSync(path.join(app,
-		"bmd_export/doctype/bmd_export_batch/bmd_export_batch.json"), "utf8"));
-	assert.ok(!meta.title_field || meta.fields.some((field) => field.fieldname === meta.title_field),
-		"Frappe list Subject rendering crashes when title_field points to the implicit name field");
+	const meta = JSON.parse(
+		// Fixed repository metadata fixture relative to __dirname; no user input.
+		// nosemgrep: eslint.detect-non-literal-fs-filename
+		fs.readFileSync(
+			path.join(app, "bmd_export/doctype/bmd_export_batch/bmd_export_batch.json"),
+			"utf8"
+		)
+	);
+	assert.ok(
+		!meta.title_field || meta.fields.some((field) => field.fieldname === meta.title_field),
+		"Frappe list Subject rendering crashes when title_field points to the implicit name field"
+	);
 });
 
 const routes = [];
@@ -189,14 +259,19 @@ load("bmd_export/doctype/bmd_export_batch/bmd_export_batch_list.js");
 const settings = frappe.listview_settings["BMD Export Batch"];
 
 test("invalid runs retain a red status indicator and status filter", () => {
-	assert.deepEqual(Array.from(settings.get_indicator({ status: "Invalid" })),
-		["Invalid", "red", "status,=,Invalid"]);
+	assert.deepEqual(Array.from(settings.get_indicator({ status: "Invalid" })), [
+		"Invalid",
+		"red",
+		"status,=,Invalid",
+	]);
 });
 
 test("the standard list keeps assistant navigation without loading or rendering error details", () => {
 	const list = {
 		page: {
-			add_inner_button(label, handler) { list.assistant_button = { label, handler }; },
+			add_inner_button(label, handler) {
+				list.assistant_button = { label, handler };
+			},
 		},
 	};
 	settings.onload(list);

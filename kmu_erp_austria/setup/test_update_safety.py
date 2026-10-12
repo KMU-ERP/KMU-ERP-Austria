@@ -203,7 +203,7 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 				("html", "Customer HTML"),
 				("disabled", 1),
 				("module", "Custom"),
-				("standard", "No" if original["standard"] == "Yes" else "Yes"),
+				("standard", {"Yes": "No", "No": "Yes"}[original["standard"]]),
 				("custom_note", "Keep"),
 			):
 				with self.subTest(baseline=original["module"], field=field):

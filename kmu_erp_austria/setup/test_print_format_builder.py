@@ -45,7 +45,11 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 		cls.formats = [row for row in json.loads(data_path.read_text()) if row["doc_type"] in TARGET_DOCTYPES]
 		cls.erpnext_path = Path(frappe.get_app_path("erpnext"))
 		cls.metadata = {}
-		cls.environment = Environment(loader=FileSystemLoader(frappe.get_app_path("frappe")))
+		# Match native Frappe rendering of HTML fields using only bundled
+		# templates and trusted test fixtures, never request input.
+		cls.environment = Environment(  # nosemgrep: bandit.B701
+			loader=FileSystemLoader(frappe.get_app_path("frappe")), autoescape=False
+		)
 		cls.environment.filters["len"] = len
 		cls.environment.globals.update(
 			{

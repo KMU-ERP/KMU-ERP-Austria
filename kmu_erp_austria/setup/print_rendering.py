@@ -34,7 +34,7 @@ TRAILING_RATE = re.compile(r"\s*\(?\d+(?:[.,]\d+)?\s*%\)?\s*$")
 def _decimal(value):
 	try:
 		value = Decimal(str(value))
-	except InvalidOperation, TypeError, ValueError:
+	except (InvalidOperation, TypeError, ValueError):
 		return None
 	return value if value.is_finite() else None
 
@@ -44,7 +44,7 @@ def _mapping(value):
 		return value
 	try:
 		value = json.loads(value or "{}")
-	except ValueError, TypeError:
+	except (ValueError, TypeError):
 		return {}
 	return value if isinstance(value, dict) else {}
 
@@ -244,7 +244,7 @@ def _builder_layout(print_format):
 		return None
 	try:
 		layout = json.loads(format_data)
-	except TypeError, ValueError:
+	except (TypeError, ValueError):
 		return None
 	if not isinstance(layout, list) or any(
 		not isinstance(field, dict) or field.get("fieldtype") in {"HTML", "Custom HTML"} for field in layout

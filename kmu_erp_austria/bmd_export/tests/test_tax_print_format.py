@@ -50,7 +50,11 @@ class TestTaxPrintFormat(unittest.TestCase):
 			fieldtype="Table",
 			options="Sales Taxes and Charges",
 		)
-		self.environment = Environment(loader=FileSystemLoader(frappe.get_app_path("frappe")))
+		# Match native Frappe rendering of HTML fields using only bundled
+		# templates and trusted test fixtures, never request input.
+		self.environment = Environment(  # nosemgrep: bandit.B701
+			loader=FileSystemLoader(frappe.get_app_path("frappe")), autoescape=False
+		)
 		self.environment.globals.update(
 			{
 				"_": lambda value, **kwargs: value,

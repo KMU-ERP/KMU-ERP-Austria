@@ -36,12 +36,12 @@ def _normalized(value, field):
 	if field.fieldtype in NUMBER_FIELDS or field.fieldname in LEGACY_BOOLEAN_FIELDS:
 		try:
 			return Decimal(str(value or 0))
-		except InvalidOperation, ValueError:
+		except (InvalidOperation, ValueError):
 			return value
 	if field.fieldname == "format_data" and value:
 		try:
 			return json.loads(value)
-		except TypeError, ValueError:
+		except (TypeError, ValueError):
 			return value
 	return value or None
 
