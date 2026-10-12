@@ -45,13 +45,36 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 		path = Path(__file__).resolve().parents[1] / "data"
 		self.current = json.loads((path / "print_formats.json").read_text())
 		self.legacy = json.loads((path / "print_format_legacy_defaults.json").read_text())
+		self.previous = json.loads((path / "print_format_previous_defaults.json").read_text())
+		self.builder = json.loads((path / "print_format_builder_defaults.json").read_text())
+		self.neutral = json.loads((path / "print_format_neutral_defaults.json").read_text())
+		self.numbered = json.loads((path / "print_format_numbered_defaults.json").read_text())
 		self.docs = {row["name"]: PrintDocument(row) for row in self.legacy}
 		self.framework = self.enterContext(patch.object(print_formats, "frappe"))
 		self.framework.db.exists.side_effect = lambda doctype, name: name in self.docs
 		self.framework.get_doc.side_effect = self.get_doc
+		self.framework.rename_doc.side_effect = self.rename_doc
+		self.framework.db.set_value.side_effect = self.set_value
 		self.framework.get_app_path.side_effect = lambda app, folder, name: str(path / name)
 		self.enterContext(patch.object(print_formats.click, "echo"))
 		self.created = []
+		self.references = {"DocType": [], "Property Setter": []}
+
+	def current_name(self, name):
+		return print_formats.PRINT_FORMAT_RENAMES.get(name, name)
+
+	def rename_doc(self, doctype, old_name, new_name, **kwargs):
+		self.assertNotIn(new_name, self.docs)
+		doc = self.docs.pop(old_name)
+		doc.name = new_name
+		doc.values["name"] = new_name
+		self.docs[new_name] = doc
+		return new_name
+
+	def set_value(self, doctype, filters, fieldname, value, **kwargs):
+		for row in self.references.get(doctype, []):
+			if all(row.get(key) == expected for key, expected in filters.items()):
+				row[fieldname] = value
 
 	def get_doc(self, doctype, name=None):
 		if isinstance(doctype, dict):
@@ -70,7 +93,8 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 	def test_fresh_install_inserts_only_current_native_formats_without_fixture_reload(self):
 		self.docs.clear()
 		print_formats.ensure_print_formats()
-		self.assertEqual(len(self.created), 4)
+		self.assertEqual(len(self.created), len(self.current))
+		self.assertEqual({doc.name for doc in self.created}, {row["name"] for row in self.current})
 		for doc in self.created:
 			doc.insert.assert_called_once_with(ignore_permissions=True)
 			self.assertEqual(doc.get("standard"), "No")
@@ -84,44 +108,199 @@ class TestSafePrintFormatUpdates(unittest.TestCase):
 		self.framework.db.commit.assert_not_called()
 
 	def test_unchanged_legacy_formats_update_in_place_and_repeat_without_changes(self):
-		print_formats.ensure_print_formats()
-		print_formats.ensure_print_formats()
-		for spec in self.current:
-			doc = self.docs[spec["name"]]
-			self.assertEqual(doc.get("format_data"), spec["format_data"])
-			doc.save.assert_called_once_with(ignore_permissions=True)
-		self.framework.delete_doc.assert_not_called()
+		self.assert_historical_defaults_upgrade_safely(self.legacy)
 
 	def test_current_layout_with_old_ownership_flags_can_migrate_safely(self):
-		for current, previous in zip(self.current, self.legacy, strict=True):
+		legacy_by_name = {self.current_name(row["name"]): row for row in self.legacy}
+		for current in self.current:
+			if current["name"] not in legacy_by_name:
+				continue
+			previous = legacy_by_name[current["name"]]
 			self.docs[current["name"]] = PrintDocument(
 				{**current, "standard": previous["standard"], "module": previous["module"]}
 			)
 		print_formats.ensure_print_formats()
-		for doc in self.docs.values():
+		for name in legacy_by_name:
+			doc = self.docs[name]
 			doc.save.assert_called_once_with(ignore_permissions=True)
+		self.assertEqual(
+			{doc.name for doc in self.created}, {row["name"] for row in self.current} - legacy_by_name.keys()
+		)
+
+	def test_unchanged_previous_defaults_upgrade_in_place_and_repeat_without_changes(self):
+		self.assert_historical_defaults_upgrade_safely(self.previous)
+
+	def test_unchanged_builder_defaults_upgrade_in_place_and_repeat_without_changes(self):
+		self.assert_historical_defaults_upgrade_safely(self.builder)
+
+	def test_unchanged_neutral_defaults_upgrade_in_place_and_repeat_without_changes(self):
+		self.assert_historical_defaults_upgrade_safely(self.neutral)
+
+	def test_unchanged_numbered_defaults_upgrade_in_place_and_repeat_without_changes(self):
+		self.assert_historical_defaults_upgrade_safely(self.numbered)
+
+	def assert_historical_defaults_upgrade_safely(self, definitions):
+		self.docs = {row["name"]: PrintDocument(row) for row in definitions}
+		existing_names = {self.current_name(name) for name in self.docs}
+		existing_by_current_name = {self.current_name(name): doc for name, doc in self.docs.items()}
+		needs_update = {
+			row["name"]: not print_formats._matches_format(existing_by_current_name[row["name"]], row)
+			for row in self.current
+			if row["name"] in existing_by_current_name
+		}
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		for row in self.current:
+			doc = self.docs[row["name"]]
+			self.assertTrue(print_formats._matches_format(doc, row))
+			if needs_update.get(doc.name, False):
+				doc.save.assert_called_once_with(ignore_permissions=True)
+			else:
+				doc.save.assert_not_called()
+		self.assertEqual(
+			{doc.name for doc in self.created}, {row["name"] for row in self.current} - existing_names
+		)
+		for doc in self.created:
+			doc.insert.assert_called_once_with(ignore_permissions=True)
+		self.framework.delete_doc.assert_not_called()
+
+	def test_previous_layout_with_old_ownership_flags_can_migrate_safely(self):
+		legacy_by_name = {row["name"]: row for row in self.legacy}
+		for previous in self.previous:
+			legacy = legacy_by_name[previous["name"]]
+			self.docs[previous["name"]] = PrintDocument(
+				{**previous, "standard": legacy["standard"], "module": legacy["module"]}
+			)
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		for row in self.current:
+			doc = self.docs[row["name"]]
+			self.assertTrue(print_formats._matches_format(doc, row))
+			if row["name"] in {self.current_name(name) for name in legacy_by_name}:
+				doc.save.assert_called_once_with(ignore_permissions=True)
+			else:
+				doc.save.assert_not_called()
+				doc.insert.assert_called_once_with(ignore_permissions=True)
+
+	def test_current_defaults_are_not_saved_on_repeated_migrations(self):
+		self.docs = {row["name"]: PrintDocument(row) for row in self.current}
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		for doc in self.docs.values():
+			doc.save.assert_not_called()
 
 	def test_customized_html_css_layout_disabled_module_and_custom_fields_are_preserved(self):
-		original = self.legacy[1]
-		for field, value in (
-			("format_data", "[]"),
-			("css", "/* customer css */"),
-			("html", "Customer HTML"),
-			("disabled", 1),
-			("module", "Custom"),
-			("standard", "No"),
-			("custom_note", "Keep"),
+		for original in (
+			self.legacy[1],
+			self.previous[1],
+			self.builder[1],
+			self.neutral[1],
+			self.numbered[1],
 		):
-			with self.subTest(field=field):
-				doc = PrintDocument(copy.deepcopy(original))
-				doc.set(field, value)
-				if field == "custom_note":
-					doc.custom_fields = [SimpleNamespace(fieldname=field)]
-				self.docs[original["name"]] = doc
-				before = copy.deepcopy(doc.values)
+			for field, value in (
+				("format_data", "[]"),
+				("css", "/* customer css */"),
+				("html", "Customer HTML"),
+				("disabled", 1),
+				("module", "Custom"),
+				("standard", "No" if original["standard"] == "Yes" else "Yes"),
+				("custom_note", "Keep"),
+			):
+				with self.subTest(baseline=original["module"], field=field):
+					doc = PrintDocument(copy.deepcopy(original))
+					doc.set(field, value)
+					if field == "custom_note":
+						doc.custom_fields = [SimpleNamespace(fieldname=field)]
+					self.docs[original["name"]] = doc
+					before = copy.deepcopy(doc.values)
+					print_formats.ensure_print_formats()
+					print_formats.ensure_print_formats()
+					self.assertEqual(doc.values, before)
+					doc.save.assert_not_called()
+
+	def test_customized_current_formats_including_new_logistics_formats_are_preserved(self):
+		self.docs = {
+			row["name"]: PrintDocument({**row, "css": "/* Customer layout */"}) for row in self.current
+		}
+		before = {name: copy.deepcopy(doc.values) for name, doc in self.docs.items()}
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		for name, doc in self.docs.items():
+			self.assertEqual(doc.values, before[name])
+			doc.save.assert_not_called()
+		self.assertEqual(self.created, [])
+
+	def test_known_order_default_is_renamed_in_place_with_exact_default_references(self):
+		old_name, new_name = next(iter(print_formats.PRINT_FORMAT_RENAMES.items()))
+		old = next(row for row in self.neutral if row["name"] == old_name)
+		self.docs = {old_name: PrintDocument(old)}
+		original = self.docs[old_name]
+		self.references = {
+			"DocType": [
+				{"name": "Sales Order", "default_print_format": old_name},
+				{"name": "Sales Invoice", "default_print_format": "Customer choice"},
+			],
+			"Property Setter": [
+				{"doctype_or_field": "DocType", "property": "default_print_format", "value": old_name},
+				{
+					"doctype_or_field": "DocType",
+					"property": "default_print_format",
+					"value": "Customer choice",
+				},
+				{"doctype_or_field": "DocField", "property": "description", "value": old_name},
+			],
+		}
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		self.assertNotIn(old_name, self.docs)
+		self.assertIs(self.docs[new_name], original)
+		self.framework.rename_doc.assert_called_once_with(
+			"Print Format",
+			old_name,
+			new_name,
+			force=True,
+			show_alert=False,
+			rebuild_search=False,
+		)
+		self.assertEqual(self.references["DocType"][0]["default_print_format"], new_name)
+		self.assertEqual(self.references["DocType"][1]["default_print_format"], "Customer choice")
+		self.assertEqual(
+			[row["value"] for row in self.references["Property Setter"]],
+			[new_name, "Customer choice", old_name],
+		)
+		self.assertNotIn(new_name, {doc.name for doc in self.created})
+		self.framework.db.commit.assert_not_called()
+
+	def test_customized_old_order_layout_and_its_default_remain_available(self):
+		old_name, new_name = next(iter(print_formats.PRINT_FORMAT_RENAMES.items()))
+		old = next(row for row in self.neutral if row["name"] == old_name)
+		original = PrintDocument({**old, "css": "/* Customer order layout */"})
+		self.docs = {old_name: original}
+		self.references["DocType"] = [{"default_print_format": old_name}]
+		before = copy.deepcopy(original.values)
+		print_formats.ensure_print_formats()
+		print_formats.ensure_print_formats()
+		self.assertEqual(original.values, before)
+		self.assertEqual(self.references["DocType"][0]["default_print_format"], old_name)
+		self.assertIs(self.docs[old_name], original)
+		self.assertIn(new_name, self.docs)
+		self.framework.rename_doc.assert_not_called()
+		original.save.assert_not_called()
+
+	def test_existing_new_order_target_is_never_merged_or_overwritten(self):
+		old_name, new_name = next(iter(print_formats.PRINT_FORMAT_RENAMES.items()))
+		old = next(row for row in self.neutral if row["name"] == old_name)
+		new = next(row for row in self.current if row["name"] == new_name)
+		for css in (new["css"], "/* Customer target */"):
+			with self.subTest(css=css[:30]):
+				self.docs = {old_name: PrintDocument(old), new_name: PrintDocument({**new, "css": css})}
+				before = {name: copy.deepcopy(doc.values) for name, doc in self.docs.items()}
 				print_formats.ensure_print_formats()
-				self.assertEqual(doc.values, before)
-				doc.save.assert_not_called()
+				print_formats.ensure_print_formats()
+				for name in (old_name, new_name):
+					self.assertEqual(self.docs[name].values, before[name])
+					self.docs[name].save.assert_not_called()
+				self.framework.rename_doc.assert_not_called()
 
 	def test_json_whitespace_and_numeric_representation_do_not_prevent_safe_recognition(self):
 		doc = self.docs[self.legacy[1]["name"]]
@@ -189,7 +368,16 @@ class TestInstallationSettingsPreservation(unittest.TestCase):
 			framework.db.exists.return_value = True
 			framework.get_meta.return_value.default_print_format = None
 			default_settings._set_default_print_formats()
-		self.assertEqual(framework.make_property_setter.call_count, 4)
+		self.assertEqual(
+			framework.make_property_setter.call_count, len(default_settings.DEFAULT_PRINT_FORMATS)
+		)
+		self.assertEqual(
+			{
+				call.args[0]["doctype"]: call.args[0]["value"]
+				for call in framework.make_property_setter.call_args_list
+			},
+			default_settings.DEFAULT_PRINT_FORMATS,
+		)
 		framework.db.set_value.assert_not_called()
 
 
@@ -209,8 +397,8 @@ class TestLetterHeadPreservation(unittest.TestCase):
 		)
 		self.doc.save = Mock()
 		self.doc.meta = SimpleNamespace(get_custom_fields=lambda: [])
-		self.framework.get_doc.side_effect = (
-			lambda doctype, name: self.company if doctype == "Company" else self.doc
+		self.framework.get_doc.side_effect = lambda doctype, name: (
+			self.company if doctype == "Company" else self.doc
 		)
 		self.framework.db.exists.return_value = True
 		self.enterContext(
@@ -306,8 +494,8 @@ class TestAddressTemplatePreservation(unittest.TestCase):
 	def test_new_layout_preserves_other_existing_default(self):
 		for existing_default in (True, False):
 			with self.subTest(existing_default=existing_default):
-				self.framework.db.exists.side_effect = (
-					lambda doctype, key: existing_default if isinstance(key, dict) else False
+				self.framework.db.exists.side_effect = lambda doctype, key: (
+					existing_default if isinstance(key, dict) else False
 				)
 				self.framework.get_doc.reset_mock()
 				address_templates.ensure_address_templates()

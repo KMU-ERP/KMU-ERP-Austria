@@ -110,6 +110,9 @@ doctype_list_js = {
 # 	"filters": "kmu_erp_austria.utils.jinja_filters"
 # }
 
+# Prepare rate totals on a print copy, then use Frappe's standard Builder renderer.
+pdf_body_html = "kmu_erp_austria.setup.print_rendering.pdf_body_html"
+
 # Installation
 # ------------
 
