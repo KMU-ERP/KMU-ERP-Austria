@@ -366,6 +366,7 @@ class TestNativeTaxSnapshotsForBMD(unittest.TestCase):
 
 		doc = self.invoice_document("Purchase", "Österreich", [None])
 		with (
+			patch.object(frappe, "in_test", True),
 			patch.object(
 				frappe,
 				"get_cached_doc",
@@ -375,7 +376,10 @@ class TestNativeTaxSnapshotsForBMD(unittest.TestCase):
 			),
 			patch.object(frappe, "get_cached_value", return_value=doc.company),
 		):
-			doc.items[0].item_tax_rate = get_item_tax_map(doc=doc, tax_template="Sales only")
+			doc.items[0].item_tax_rate = get_item_tax_map(
+				doc={"company": doc.company, "taxes": doc.taxes}, tax_template="Sales only"
+			)
+		self.assertEqual(json.loads(doc.items[0].item_tax_rate), {"2500 - TEST": 20, "3500 - TEST": 20})
 		doc.items[0].item_tax_template = "Sales only"
 		normalized = self.load(doc)
 		self.assertEqual(normalized.items[0].unmatched_tax_accounts, ())
