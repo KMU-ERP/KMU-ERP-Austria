@@ -1,32 +1,26 @@
+"""Exercise the shared tax template through the invoice Builder HTML link."""
+
 from __future__ import annotations
 
 import json
 import unittest
+from copy import deepcopy
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 import frappe
-from frappe.utils.jinja_globals import resolve_class
-from frappe.www.printview import get_visible_columns
+from bs4 import BeautifulSoup
 from jinja2 import Environment, FileSystemLoader
 
-from kmu_erp_austria.setup.print_rendering import get_print_tax_rows
 
-
-class SourceField(frappe._dict):
-	def as_dict(self):
-		return frappe._dict(self)
-
-
-class PrintTaxRow(frappe._dict):
-	def is_print_hide(self, *args):
-		return False
+class PrintableDocument(frappe._dict):
+	def precision(self, *args):
+		return 2
 
 	def get_formatted(self, fieldname, *args, **kwargs):
 		value = self.get(fieldname)
-		if self.meta.get_field(fieldname).fieldtype == "Currency":
-			return f"{value:.2f} EUR"
-		return "" if value is None else str(value)
+		return f"{value:.2f} EUR" if isinstance(value, int | float) else str(value or "")
 
 
 class TestTaxPrintFormat(unittest.TestCase):
@@ -35,105 +29,104 @@ class TestTaxPrintFormat(unittest.TestCase):
 		formats = json.loads(path.read_text())
 		invoice = next(row for row in formats if row["name"] == "Ausgangsrechnung - KMU ERP Austria")
 		self.layout = json.loads(invoice["format_data"])
-		tax_path = Path(
-			frappe.get_app_path(
-				"erpnext", "accounts", "doctype", "sales_taxes_and_charges", "sales_taxes_and_charges.json"
-			)
-		)
-		fields = {
-			row["fieldname"]: SourceField(row, parent="Sales Taxes and Charges")
-			for row in json.loads(tax_path.read_text())["fields"]
-		}
-		self.tax_meta = SimpleNamespace(get_field=fields.get, fields=list(fields.values()))
-		self.field = SourceField(
-			next(row for row in self.layout if row.get("fieldname") == "taxes"),
-			fieldtype="Table",
-			options="Sales Taxes and Charges",
-		)
-		# Match native Frappe rendering of HTML fields using only bundled
-		# templates and trusted test fixtures, never request input.
 		self.environment = Environment(  # nosemgrep: bandit.B701
 			loader=FileSystemLoader(frappe.get_app_path("frappe")), autoescape=False
 		)
 		self.environment.globals.update(
 			{
 				"_": lambda value, **kwargs: value,
-				"resolve_class": resolve_class,
-				"get_visible_columns": get_visible_columns,
-				"frappe": SimpleNamespace(get_meta=lambda doctype: self.tax_meta),
+				"json": SimpleNamespace(dumps=json.dumps),
+				"resolve_class": lambda classes: next(key for key, enabled in classes.items() if enabled),
+				"frappe": SimpleNamespace(
+					db=SimpleNamespace(get_value=self.get_tax_template),
+					render_template=lambda source, context: self.environment.from_string(source).render(
+						context
+					),
+					utils=SimpleNamespace(
+						flt=partial(frappe.utils.flt, rounding_method="Commercial Rounding"),
+						cstr=frappe.utils.cstr,
+						cint=frappe.utils.cint,
+						fmt_money=lambda value, **kwargs: f"{value:.2f} {kwargs['currency']}",
+					),
+				),
 			}
 		)
 
-	def make_document(self, rates, description="Umsatzsteuer Österreich", discounted_amount=None):
-		tax = frappe._dict(
-			name="TEST-TAX-ROW",
-			description=description,
-			account_head="3500 - TEST",
-			charge_type="On Net Total",
-			rate=0,
-			tax_amount=sum(rates),
-			tax_amount_after_discount_amount=sum(rates) if discounted_amount is None else discounted_amount,
+	def get_tax_template(self, doctype, name, fieldname):
+		self.assertEqual(
+			(doctype, name, fieldname), ("Print Format Field Template", "KMU Steuerübersicht", "template")
 		)
-		doc = frappe._dict(
+		return Path(
+			frappe.get_app_path("kmu_erp_austria", "templates", "print_formats", "kmu_tax_summary.html")
+		).read_text()
+
+	def make_document(self, rates):
+		return PrintableDocument(
 			doctype="Sales Invoice",
-			company="Test Company",
 			currency="EUR",
 			conversion_rate=1,
-			taxes=[tax],
-			precision=lambda *args: 2,
-			item_wise_tax_details=[
+			total_taxes_and_charges=sum(rates),
+			taxes=[
 				frappe._dict(
-					item_code=f"Item {index}",
-					tax_row=tax.name,
-					rate=rate,
-					amount=rate,
-					taxable_amount=100,
+					name="VAT-ROW",
+					account_head="3500 - INTERNAL",
+					description="Umsatzsteuer Österreich",
+					charge_type="On Net Total",
+					rate=20,
+					tax_amount=sum(rates),
+					tax_amount_after_discount_amount=sum(rates),
 				)
-				for index, rate in enumerate(rates, start=1)
+			],
+			item_wise_tax_details=[
+				frappe._dict(tax_row="VAT-ROW", item_row=f"ITEM-{index}", rate=rate, amount=rate)
+				for index, rate in enumerate(rates, 1)
 			],
 		)
-		# Persisted item details drive the summary; only native value formatting
-		# is replaced to keep these rendering tests independent of a live site.
-		doc.taxes = [PrintTaxRow(row, meta=self.tax_meta) for row in get_print_tax_rows(doc)]
-		return doc
 
-	def render_native_tax_table(self, doc):
+	def render_tax_fields(self, doc):
+		fields = [
+			frappe._dict(row)
+			for row in self.layout
+			if "KMU_TAX_SUMMARY_LINK_V1" in (row.get("options") or "")
+		]
 		return self.environment.from_string(
 			'{% from "templates/print_formats/standard_macros.html" import render_field with context %}'
-			"{{ render_field(field, doc, 1) }}"
-		).render(field=self.field, doc=doc)
+			"{% for field in fields %}{{ render_field(field, doc, 1) }}{% endfor %}"
+		).render(fields=fields, doc=doc)
 
-	def test_native_invoice_print_shows_actual_mixed_rates_on_shared_account(self):
-		for rates, description in (
-			((20, 10), "Umsatzsteuer Österreich"),
-			((19, 7), "OSS Deutschland"),
-			((4.9, 10), "Umsatzsteuer Ausland"),
-		):
+	def test_shared_component_groups_mixed_item_rates_without_showing_internal_accounts(self):
+		for rates in ((20, 13, 10, 4.9, 0), (19, 7, 7)):
 			with self.subTest(rates=rates):
-				doc = self.make_document(rates, description)
-				html = self.render_native_tax_table(doc)
-				self.assertIn('data-fieldname="taxes" data-fieldtype="Table"', html)
-				self.assertIn('class="table table-bordered table-condensed"', html)
-				self.assertEqual(len(doc.taxes), 2)
-				for rate in rates:
-					self.assertIn(f"{description} ({str(rate).replace('.', ',')}%)", html)
-					self.assertIn(f"{rate:.2f} EUR", html)
-				self.assertNotIn("(0%)", html)
-				self.assertNotIn("3500 - TEST", html)
-				self.assertNotIn("100.00 EUR", html)
-				self.assertNotIn('class="tax-break-up"', html)
-				self.assertNotIn("other_charges_calculation", html)
-		self.assertNotIn("other_charges_calculation", [row.get("fieldname") for row in self.layout])
+				doc = self.make_document(rates)
+				original = deepcopy(doc)
+				html = self.render_tax_fields(doc)
+				soup = BeautifulSoup(html, "html.parser")
+				rows = soup.select(".kmu-tax-row")
+				self.assertEqual(len(soup.select(".kmu-tax-summary")), 1)
+				self.assertEqual(len(rows), len(set(rates)))
+				self.assertEqual({float(row["data-tax-rate"]) for row in rows}, set(rates))
+				self.assertAlmostEqual(sum(float(row["data-tax-amount"]) for row in rows), sum(rates))
+				self.assertNotIn("3500 - INTERNAL", soup.get_text())
+				self.assertFalse(soup.select(".tax-break-up"))
+				self.assertEqual(doc, original)
 
-	def test_aggregate_tax_table_prints_discounted_amount_without_internal_columns(self):
-		doc = self.make_document((30,), discounted_amount=27)
-		columns = get_visible_columns(doc.taxes, self.tax_meta, self.field)
-		self.assertEqual(
-			[column.fieldname for column in columns], ["description", "tax_amount_after_discount_amount"]
-		)
-		self.assertEqual(columns[1].label, "Steuerbetrag")
-		self.assertEqual(doc.taxes[0].get(columns[1].fieldname), 27)
-		html = self.render_native_tax_table(doc)
-		self.assertIn("27.00 EUR", html)
-		self.assertNotIn("30.00 EUR", html)
-		self.assertNotIn("3500 - TEST", html)
+	def test_saved_discounted_tax_amount_controls_summary_without_mutating_item_details(self):
+		doc = self.make_document((20, 10))
+		doc.total_taxes_and_charges = 27
+		doc.taxes[0].tax_amount_after_discount_amount = 27
+		original = deepcopy(doc)
+		html = self.render_tax_fields(doc)
+		rows = BeautifulSoup(html, "html.parser").select(".kmu-tax-row")
+		self.assertAlmostEqual(sum(float(row["data-tax-amount"]) for row in rows), 27)
+		self.assertEqual({float(row["data-tax-rate"]) for row in rows}, {20, 10})
+		self.assertEqual(doc, original)
+
+	def test_invoice_has_only_one_short_link_for_tax_presentation(self):
+		for fieldname in ("taxes", "total_taxes_and_charges", "other_charges_calculation"):
+			self.assertFalse(any(row.get("fieldname") == fieldname for row in self.layout))
+		html_fields = [row for row in self.layout if row.get("fieldtype") in {"HTML", "Custom HTML"}]
+		self.assertEqual(len(html_fields), 1)
+		self.assertIn("KMU_TAX_SUMMARY_LINK_V1", html_fields[0]["options"])
+		self.assertLess(len(html_fields[0]["options"]), 350)
+		items = next(row for row in self.layout if row.get("fieldname") == "items")
+		self.assertFalse(any(col["fieldname"] == "item_tax_rate" for col in items["visible_columns"]))

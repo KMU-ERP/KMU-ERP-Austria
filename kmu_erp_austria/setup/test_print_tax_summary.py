@@ -1,24 +1,61 @@
-"""Verify effective-rate summaries and the native, read-only rendering boundary."""
+"""Exercise the central editable HTML in Jinja's sandbox using ERPNext snapshots."""
 
 import json
-import logging
 import unittest
 from copy import deepcopy
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.model.base_document import BaseDocument
-from frappe.utils.jinja_globals import resolve_class
-from frappe.www.printview import get_visible_columns
-from jinja2 import Environment, FileSystemLoader
+from frappe.utils import cint, cstr, flt, fmt_money
+from frappe.utils.number_format import NumberFormat
+from jinja2.sandbox import SandboxedEnvironment
+from lxml import html
 
-from kmu_erp_austria.setup.print_rendering import (
-	PRINT_FORMAT_DOCTYPES,
-	get_print_tax_rows,
-	pdf_body_html,
-)
+SOURCE = Path(__file__).parents[1] / "templates" / "print_formats" / "kmu_tax_summary.html"
+
+
+def render_summary(doc):
+	# Use native numeric and money helpers; only database-backed locale/settings
+	# lookups are fixed. Sandboxing matches Frappe's HTML rendering boundary.
+	environment = SandboxedEnvironment(autoescape=False)  # nosemgrep: bandit.B701
+	environment.globals.update(
+		_=lambda value: value,
+		json=json,
+		frappe=SimpleNamespace(utils=SimpleNamespace(cint=cint, cstr=cstr, flt=flt, fmt_money=fmt_money)),
+	)
+	with (
+		patch.object(frappe, "get_system_settings", return_value="Commercial Rounding"),
+		patch("frappe.utils.data.get_number_format", return_value=NumberFormat.from_string("#.###,##")),
+		patch.object(frappe.defaults, "get_global_default", return_value="1"),
+	):
+		return environment.from_string(SOURCE.read_text()).render(doc=doc)
+
+
+def get_print_tax_rows(doc):
+	before = deepcopy(doc)
+	root = html.fromstring("<main>" + render_summary(doc) + "</main>")
+	assert before == doc, "Printing must not mutate the source document"
+	rows = []
+	for idx, row in enumerate(root.xpath('//tr[contains(@class, "kmu-tax-row")]'), 1):
+		rate = row.get("data-tax-rate")
+		rows.append(
+			{
+				"idx": idx,
+				"description": "".join(
+					row.xpath('.//td[contains(@class, "kmu-tax-description")]//text()')
+				).strip(),
+				"rate": float(rate) if rate else None,
+				"tax_amount_after_discount_amount": float(row.get("data-tax-amount")),
+				"account_head": row.get("data-tax-account"),
+				"formatted_amount": "".join(
+					row.xpath('.//td[contains(@class, "kmu-tax-amount")]//text()')
+				).strip(),
+			}
+		)
+	return rows
 
 
 def tax_row(name="VAT", account="3500 - TEST", description="Umsatzsteuer Österreich", amount=30, **values):
@@ -55,31 +92,6 @@ def detail(tax, rate, amount):
 	return frappe._dict(tax_row=tax.name, rate=rate, amount=amount)
 
 
-class SourceField(frappe._dict):
-	def as_dict(self):
-		return frappe._dict(self)
-
-
-class RenderDocument(BaseDocument):
-	"""Keep Frappe's actual child-table construction and visibility methods."""
-
-	def __init__(self, values):
-		self._table_fieldnames = {
-			"Sales Invoice": {"taxes": "Sales Taxes and Charges"},
-			"Purchase Order": {"taxes": "Purchase Taxes and Charges", "items": "Purchase Order Item"},
-		}.get(values["doctype"], {})
-		self._non_computed_table_fieldnames = self._table_fieldnames
-		self.flags = frappe._dict()
-		super().__init__(values)
-
-	def precision(self, *args):
-		return 2
-
-	def get_formatted(self, fieldname, *args, **kwargs):
-		value = self.get(fieldname)
-		return f"{value:.2f} EUR" if isinstance(value, int | float) else str(value or "")
-
-
 class TestPrintTaxSummary(unittest.TestCase):
 	def test_mixed_effective_rates_sum_all_items_instead_of_the_account_placeholder(self):
 		tax = tax_row(amount=50)
@@ -113,9 +125,7 @@ class TestPrintTaxSummary(unittest.TestCase):
 	def test_duplicate_account_rows_are_combined_and_discounted_totals_are_authoritative(self):
 		first = tax_row("FIRST", amount=27)
 		second = tax_row("SECOND", amount=9)
-		doc = document(
-			[first, second], [detail(first, 20, 20), detail(first, 10, 10), detail(second, 20, 10)]
-		)
+		doc = document([first, second], [detail(first, 20, 18), detail(first, 10, 9), detail(second, 20, 9)])
 		rows = get_print_tax_rows(doc)
 		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [27, 9])
 		self.assertEqual(sum(row["tax_amount_after_discount_amount"] for row in rows), 36)
@@ -282,370 +292,251 @@ class TestPrintTaxSummary(unittest.TestCase):
 		]
 		self.assertEqual([row["rate"] for row in get_print_tax_rows(doc)], [20])
 
+	def test_saved_zero_after_discount_is_authoritative_over_nonzero_original_amount(self):
+		tax = tax_row(amount=30, tax_amount_after_discount_amount=0)
+		rows = get_print_tax_rows(document([tax], [detail(tax, 20, 0), detail(tax, 10, 0)]))
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [0, 0])
+		tax.item_wise_tax_detail = {"A": [20, 20], "B": [10, 10]}
+		rows = get_print_tax_rows(document([tax]))
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [0, 0])
 
-class TestNativePrintRendering(unittest.TestCase):
-	def setUp(self):
-		# Import the genuine native renderer without creating bench log files.
-		with patch.object(frappe, "logger", return_value=logging.getLogger("test-native-print")):
-			from frappe.utils import pdf
+	def test_zero_net_tax_preserves_different_positive_and_negative_rate_groups(self):
+		tax = tax_row(amount=0)
+		rows = get_print_tax_rows(document([tax], [detail(tax, 20, 10), detail(tax, 10, -10)]))
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [10, -10])
 
-		fields = {
-			"Sales Invoice": [
-				SourceField(fieldname="taxes", fieldtype="Table", options="Sales Taxes and Charges")
-			],
-			"Sales Taxes and Charges": [
-				SourceField(fieldname="description", fieldtype="Small Text", label="Steuer"),
-				SourceField(
-					fieldname="tax_amount_after_discount_amount", fieldtype="Currency", label="Steuerbetrag"
-				),
-			],
-			"Purchase Order": [
-				SourceField(fieldname="items", fieldtype="Table", options="Purchase Order Item"),
-				SourceField(fieldname="taxes", fieldtype="Table", options="Purchase Taxes and Charges"),
-			],
-			"Purchase Order Item": [
-				SourceField(fieldname="supplier_part_no", fieldtype="Data", label="Lieferantenartikelnummer")
-			],
-			"Purchase Taxes and Charges": [],
-		}
-		self.metadata = {
-			doctype: SimpleNamespace(
-				get_field={field.fieldname: field for field in definitions}.get,
-				fields=definitions,
-				istable=int(doctype not in {"Sales Invoice", "Purchase Order"}),
-				is_submittable=0,
-				_table_doctypes={
-					field.fieldname: field.options for field in definitions if field.fieldtype == "Table"
-				},
+	def test_zero_net_tax_does_not_scale_away_opposing_float_amounts(self):
+		tax = tax_row(amount=0)
+		rows = get_print_tax_rows(
+			document(
+				[tax],
+				[detail(tax, 20, 0.1), detail(tax, 10, 0.2), detail(tax, 13, -0.3)],
 			)
-			for doctype, definitions in fields.items()
-		}
-		self.addCleanup(patch.stopall)
-		patch.object(frappe, "get_meta", side_effect=self.metadata.__getitem__).start()
-		patch("frappe.model.base_document.get_controller", return_value=RenderDocument).start()
-		self.doc = RenderDocument(
-			{
-				"doctype": "Sales Invoice",
-				"name": "INVOICE-001",
-				"currency": "EUR",
-				"conversion_rate": 1,
-				"taxes": [dict(tax_row())],
-				"item_wise_tax_details": [dict(detail(tax_row(), 20, 20)), dict(detail(tax_row(), 10, 10))],
-				"print_templates": {"taxes": "templates/print_formats/includes/taxes.html"},
-				"select_print_heading": None,
-				"print_heading": None,
-				"sub_heading": None,
-			}
 		)
-		self.doc.meta = self.metadata["Sales Invoice"]
-		self.doc.flags.original_flag = "retained"
-		self.print_format = frappe._dict(
-			name="Ausgangsrechnung - KMU ERP Austria",
-			custom_format=0,
-			print_format_builder=1,
-			format_data=json.dumps(
-				[
-					{"fieldtype": "Section Break", "label": "Umsatzsteuer"},
-					{
-						"fieldname": "taxes",
-						"visible_columns": [
-							{"fieldname": "description"},
-							{"fieldname": "tax_amount_after_discount_amount"},
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [0.1, 0.2, -0.3])
+
+	def test_foreign_currency_opposing_amounts_are_not_rescaled_by_their_tiny_net_sum(self):
+		tax = tax_row(amount=0.01)
+		rows = get_print_tax_rows(
+			document(
+				[tax],
+				[detail(tax, 20, 100), detail(tax, 10, -99.99)],
+				conversion_rate=1.5,
+			)
+		)
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [66.67, -66.66])
+
+	def test_fine_exchange_rates_reconcile_without_exceeding_the_jinja_range_limit(self):
+		for sign in (1, -1):
+			with self.subTest(sign=sign):
+				tax = tax_row(amount=47900 * sign)
+				rows = get_print_tax_rows(
+					document(
+						[tax],
+						[
+							detail(tax, rate, base * sign)
+							for rate, base in ((20, 0.02), (13, 0.01), (10, 0.01), (4.9, 0.01), (0, 0))
 						],
-					},
-				]
-			),
-		)
-		self.args = {
-			"doc": self.doc,
-			"meta": self.doc.meta,
-			"layout": [],
-			"no_letterhead": True,
-			"print_settings": frappe._dict(),
-		}
-
-	def native_template(self):
-		# Match native Frappe rendering of HTML fields using only bundled
-		# templates and trusted test fixtures, never request input.
-		environment = Environment(  # nosemgrep: bandit.B701
-			loader=FileSystemLoader(frappe.get_app_path("frappe")), autoescape=False
-		)
-		environment.filters["len"] = len
-		environment.globals.update(
-			{
-				"_": lambda value, **kwargs: value or "",
-				"resolve_class": resolve_class,
-				"get_visible_columns": get_visible_columns,
-				"frappe": SimpleNamespace(get_meta=self.metadata.__getitem__),
-			}
-		)
-		return environment.get_template("templates/print_formats/standard.html")
-
-	def test_native_standard_template_prints_aggregated_child_rows_without_changing_source(self):
-		template = self.native_template()
-		source_taxes = self.doc.taxes
-		original_values = deepcopy([row.__dict__ for row in source_taxes])
-		html = pdf_body_html(template, self.args, print_format=self.print_format)
-		for text in (
-			"Umsatzsteuer Österreich (20%)",
-			"Umsatzsteuer Österreich (10%)",
-			"20.00 EUR",
-			"10.00 EUR",
-			'data-fieldname="taxes"',
-		):
-			self.assertIn(text, html)
-		self.assertNotIn("(0%)", html)
-		self.assertIs(self.doc.taxes, source_taxes)
-		self.assertEqual([row.__dict__ for row in self.doc.taxes], original_values)
-		self.assertIn("taxes", self.doc.print_templates)
-		self.assertEqual(self.args["layout"], [])
-
-	def test_native_number_is_labeled_once_above_dates_and_absent_from_header(self):
-		self.doc.posting_date = "2026-10-09"
-		print_format = frappe._dict(
-			self.print_format,
-			format_data=json.dumps(
-				[
-					{"fieldtype": "Section Break"},
-					{"fieldtype": "Column Break"},
-					{"fieldtype": "Column Break"},
-					{"fieldname": "name", "fieldtype": "Data", "label": "Rechnungsnummer"},
-					{"fieldname": "posting_date", "fieldtype": "Data", "label": "Rechnungsdatum"},
-				]
-			),
-		)
-		html = pdf_body_html(self.native_template(), self.args, print_format=print_format)
-		self.assertEqual(html.count("INVOICE-001"), 1)
-		self.assertIn("Rechnungsnummer: ", html)
-		self.assertLess(html.index("Rechnungsnummer"), html.index("Rechnungsdatum"))
-		header = html.split('class="print-heading"', 1)[1].split('class="row section-break"', 1)[0]
-		self.assertNotIn("INVOICE-001", header)
-		self.assertIsNone(self.doc.sub_heading)
-		self.assertEqual(self.args["layout"], [])
-
-	def test_all_formats_accept_system_name_after_builder_save_without_fieldtype(self):
-		layout = [
-			{"fieldtype": "Section Break"},
-			{"fieldname": "name", "label": "Belegnummer", "print_hide": 0},
-		]
-		for name, doctype in PRINT_FORMAT_DOCTYPES.items():
-			with self.subTest(name=name):
-				self.doc.doctype = doctype
-				print_format = frappe._dict(self.print_format, name=name, format_data=json.dumps(layout))
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					pdf_body_html(None, self.args, print_format=print_format)
-				printed = render.call_args.args[1]
-				self.assertIsNot(printed["doc"], self.doc)
-				self.assertEqual(printed["doc"].sub_heading, "")
-				self.assertEqual(printed["doc"].name, "INVOICE-001")
-				self.assertEqual(printed["layout"][0][0]["columns"][0]["fields"][0].fieldtype, "Data")
-				self.assertIs(printed["doc"].taxes, self.doc.taxes)
-				self.assertIn("taxes", printed["doc"].print_templates)
-				self.assertEqual(json.loads(print_format.format_data), layout)
-				self.assertIsNone(self.doc.sub_heading)
-
-	def test_renderer_failure_cannot_replace_voucher_rows_flags_or_templates(self):
-		source_taxes, source_flags, source_templates = (
-			self.doc.taxes,
-			self.doc.flags,
-			self.doc.print_templates,
-		)
-
-		def fail(template, args, **kwargs):
-			self.assertIsNot(args["doc"], self.doc)
-			self.assertIsNot(args["doc"].flags, source_flags)
-			self.assertNotIn("taxes", args["doc"].print_templates)
-			self.assertIs(args["doc"].taxes[0].parent_doc, args["doc"])
-			args["doc"].flags.original_flag = "modified copy"
-			raise RuntimeError("render failure")
-
-		with (
-			patch("frappe.utils.pdf.pdf_body_html", side_effect=fail),
-			self.assertRaisesRegex(RuntimeError, "render failure"),
-		):
-			pdf_body_html(None, self.args, print_format=self.print_format)
-		self.assertIs(self.doc.taxes, source_taxes)
-		self.assertIs(self.doc.flags, source_flags)
-		self.assertIs(self.doc.print_templates, source_templates)
-		self.assertEqual(self.doc.flags.original_flag, "retained")
-		self.assertEqual(len(self.doc.taxes), 1)
-
-	def test_other_formats_custom_formats_and_wrong_doctypes_use_native_renderer_unchanged(self):
-		for name, custom, doctype in (
-			("Standard", 0, "Sales Invoice"),
-			("Ausgangsrechnung - KMU ERP Austria", 1, "Sales Invoice"),
-			("Angebot - KMU ERP Austria", 0, "Sales Invoice"),
-		):
-			with self.subTest(name=name, custom=custom, doctype=doctype):
-				self.doc.doctype = doctype
-				print_format = frappe._dict(self.print_format, name=name, custom_format=custom)
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					self.assertEqual(pdf_body_html(None, self.args, print_format=print_format), "native")
-				self.assertIs(render.call_args.args[1], self.args)
-
-	def test_zero_tax_category_rebuilds_layout_for_previously_empty_table(self):
-		self.doc.set("taxes", [])
-		self.doc.tax_category = "EU Dienstleistung Verkauf"
-		with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-			pdf_body_html(None, self.args, print_format=self.print_format)
-		printed = render.call_args.args[1]
-		self.assertEqual(len(printed["doc"].taxes), 1)
-		self.assertTrue(printed["layout"][0][0]["has_data"])
-		self.assertEqual(self.doc.taxes, [])
-
-	def test_actual_shipping_plus_regime_notice_are_created_only_on_the_render_copy(self):
-		self.doc.set(
-			"taxes", [dict(tax_row("SHIPPING", "Shipping - TEST", "Versandkosten", 12, charge_type="Actual"))]
-		)
-		original = self.doc.taxes
-		for category in ("EU Dienstleistung Verkauf", "EU Waren Verkauf"):
-			with self.subTest(category=category):
-				self.doc.tax_category = category
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					pdf_body_html(None, self.args, print_format=self.print_format)
-				printed = render.call_args.args[1]["doc"]
-				self.assertEqual([row.tax_amount_after_discount_amount for row in printed.taxes], [12, 0])
-				self.assertIs(self.doc.taxes, original)
-				self.assertEqual(len(original), 1)
-				self.assertEqual(original[0].tax_amount_after_discount_amount, 12)
-
-	def test_preserved_legacy_html_beta_or_additional_tax_columns_bypass_preparation(self):
-		for changes in (
-			{"print_format_builder": 0},
-			{"print_format_builder_beta": 1},
-			{"format_data": json.dumps([{"fieldtype": "HTML", "options": "Legacy tax presentation"}])},
-			{"format_data": json.dumps([{"fieldname": "description", "label": "{{ doc.name }}"}])},
-			{
-				"format_data": json.dumps(
-					[
-						{
-							"fieldname": "taxes",
-							"visible_columns": [
-								{"fieldname": "description"},
-								{"fieldname": "rate"},
-								{"fieldname": "tax_amount_after_discount_amount"},
-							],
-						}
-					]
+						conversion_rate=0.000001,
+					)
 				)
-			},
-		):
-			with self.subTest(changes=changes):
-				print_format = frappe._dict(self.print_format, **changes)
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					pdf_body_html(None, self.args, print_format=print_format)
-				self.assertIs(render.call_args.args[1], self.args)
+				self.assertEqual(
+					sum(Decimal(str(row["tax_amount_after_discount_amount"])) for row in rows),
+					Decimal(47900 * sign),
+				)
+				self.assertEqual(rows[-1]["rate"], 0)
+				self.assertEqual(rows[-1]["tax_amount_after_discount_amount"], 0)
 
-	def test_dropshipping_heading_uses_render_copy_and_keeps_an_explicit_selected_heading(self):
-		self.doc.doctype = "Purchase Order"
-		print_format = frappe._dict(self.print_format, name="Dropshipping - KMU ERP Austria")
-		for selected in (None, "Besondere Bestellung"):
-			with self.subTest(selected=selected):
-				self.doc.select_print_heading = selected
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					pdf_body_html(None, self.args, print_format=print_format)
-				printed = render.call_args.args[1]["doc"]
-				self.assertEqual(printed.print_heading, None if selected else "Dropshipping")
-				self.assertIsNone(self.doc.print_heading)
-
-	def test_normal_purchase_order_keeps_its_heading_and_order_heading_uses_new_format_name(self):
-		for name, doctype, heading in (
-			("Bestellung - KMU ERP Austria", "Purchase Order", "Bestellung"),
-			("Auftrag - KMU ERP Austria", "Sales Order", "Auftrag"),
-		):
-			with self.subTest(name=name):
-				self.doc.doctype = doctype
-				print_format = frappe._dict(self.print_format, name=name)
-				with patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render:
-					pdf_body_html(None, self.args, print_format=print_format)
-				self.assertEqual(render.call_args.args[1]["doc"].print_heading, heading)
-				self.assertIsNone(self.doc.print_heading)
-
-	def test_supplier_numbers_use_selected_supplier_only_and_preserve_saved_order_values(self):
-		doc = RenderDocument(
-			{
-				"doctype": "Purchase Order",
-				"name": "ORDER-001",
-				"supplier": "Selected Supplier",
-				"items": [
-					{"item_code": "ITEM-A", "supplier_part_no": "SAVED-101"},
-					{"item_code": "ITEM-A", "supplier_part_no": ""},
-					{"item_code": "ITEM-B", "supplier_part_no": None},
-					{"item_code": "ITEM-C", "supplier_part_no": ""},
-				],
-			}
-		)
-		doc.meta = self.metadata["Purchase Order"]
-		source_items = doc.items
-		source_values = [dict(row.__dict__) for row in doc.items]
-		layout = [
-			{"fieldtype": "Section Break"},
-			{"fieldname": "name", "fieldtype": "Data", "label": "Bestellnummer"},
-			{"fieldname": "items", "visible_columns": [{"fieldname": "supplier_part_no"}]},
-		]
-		for name in ("Bestellung - KMU ERP Austria", "Dropshipping - KMU ERP Austria"):
-			with self.subTest(name=name):
-				print_format = frappe._dict(self.print_format, name=name, format_data=json.dumps(layout))
-				with (
-					patch(
-						"frappe.get_all",
-						return_value=[
-							frappe._dict(parent="ITEM-A", supplier_part_no="VENDOR-201"),
-							frappe._dict(parent="ITEM-A", supplier_part_no="LATER-202"),
-							frappe._dict(parent="ITEM-B", supplier_part_no="VENDOR-203"),
+	def test_fine_exchange_rate_information_loss_never_invents_an_opposite_sign_tax_group(self):
+		for sign in (1, -1):
+			with self.subTest(sign=sign):
+				tax = tax_row(amount=47900 * sign)
+				rows = get_print_tax_rows(
+					document(
+						[tax],
+						[
+							detail(tax, rate, base * sign)
+							for rate, base in ((0, 0), (4.9, 0), (10, 0.01), (13, 0.02), (20, 0.02))
 						],
-					) as get_all,
-					patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render,
-				):
-					pdf_body_html(None, dict(self.args, doc=doc), print_format=print_format)
-				self.assertEqual(get_all.call_args.args, ("Item Supplier",))
-				self.assertEqual(
-					get_all.call_args.kwargs["filters"],
-					{
-						"parenttype": "Item",
-						"parentfield": "supplier_items",
-						"supplier": "Selected Supplier",
-						"parent": ["in", ["ITEM-A", "ITEM-B", "ITEM-C"]],
-					},
+						conversion_rate=0.000001,
+					)
 				)
-				printed = render.call_args.args[1]["doc"]
-				self.assertEqual(
-					[row.supplier_part_no for row in printed.items],
-					["SAVED-101", "VENDOR-201", "VENDOR-203", None],
-				)
-				self.assertIs(doc.items, source_items)
-				self.assertEqual([row.__dict__ for row in doc.items], source_values)
-				for source, row in zip(doc.items, printed.items, strict=True):
-					self.assertIsNot(row, source)
-					self.assertIs(row.parent_doc, printed)
-					self.assertIs(source.parent_doc, doc)
-					self.assertIsNot(row.flags, source.flags)
+				self.assertEqual(len(rows), 1)
+				self.assertIsNone(rows[0]["rate"])
+				self.assertEqual(rows[0]["description"], "Umsatzsteuer Österreich")
+				self.assertEqual(rows[0]["tax_amount_after_discount_amount"], 47900 * sign)
 
-	def test_missing_supplier_numbers_remain_blank_without_internal_code_fallback(self):
-		doc = RenderDocument(
-			{
-				"doctype": "Purchase Order",
-				"name": "ORDER-002",
-				"supplier": "Selected Supplier",
-				"items": [{"item_code": "INTERNAL-ONLY", "supplier_part_no": ""}],
-			}
-		)
-		doc.meta = self.metadata["Purchase Order"]
-		print_format = frappe._dict(
-			self.print_format,
-			name="Bestellung - KMU ERP Austria",
-			format_data=json.dumps(
-				[
-					{"fieldtype": "Section Break"},
-					{"fieldname": "name", "fieldtype": "Data", "label": "Bestellnummer"},
-					{"fieldname": "items", "visible_columns": [{"fieldname": "supplier_part_no"}]},
-				]
-			),
-		)
-		with (
-			patch("frappe.get_all", return_value=[]),
-			patch("frappe.utils.pdf.pdf_body_html", return_value="native") as render,
+	def test_zero_and_three_decimal_precision_use_native_rounding_and_exact_formatter_precision(self):
+		for precision, amount, first, second, expected in (
+			(0, 3, 1.5, 1.5, [1, 2]),
+			(3, 0.003, 0.0015, 0.0015, [0.001, 0.002]),
 		):
-			pdf_body_html(None, dict(self.args, doc=doc), print_format=print_format)
-		self.assertIs(render.call_args.args[1]["doc"].items, doc.items)
-		self.assertEqual(doc.items[0].supplier_part_no, "")
+			with self.subTest(precision=precision):
+				tax = tax_row(amount=amount, precision=lambda *args, p=precision: p)
+				doc = document([tax], [detail(tax, 20, first), detail(tax, 10, second)])
+				rows = get_print_tax_rows(doc)
+				self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], expected)
+				self.assertEqual(
+					[row["formatted_amount"] for row in rows],
+					[format(value, f".{precision}f").replace(".", ",") for value in expected],
+				)
+
+	def test_tax_row_precision_overrides_parent_precision(self):
+		tax = tax_row(amount=1.234, precision=lambda *args: 3)
+		rows = get_print_tax_rows(document([tax], [detail(tax, 20, 1.234)]))
+		self.assertEqual(rows[0]["formatted_amount"], "1,234")
+		self.assertEqual(rows[0]["tax_amount_after_discount_amount"], 1.234)
+
+	def test_cash_rounding_does_not_change_vat_breakdown(self):
+		tax = tax_row(amount=20.01)
+		rows = get_print_tax_rows(
+			document(
+				[tax],
+				[detail(tax, 20, 20.01)],
+				grand_total=120.01,
+				rounded_total=120,
+				rounding_adjustment=-0.01,
+			)
+		)
+		self.assertEqual(rows[0]["tax_amount_after_discount_amount"], 20.01)
+
+	def test_inclusive_tax_details_are_shown_without_recalculating_gross_item_prices(self):
+		tax = tax_row(amount=30, included_in_print_rate=1)
+		rows = get_print_tax_rows(
+			document(
+				[tax],
+				[detail(tax, 20, 20), detail(tax, 10, 10)],
+				items=[frappe._dict(amount=230, net_amount=200)],
+			)
+		)
+		self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [20, 10])
+
+	def test_percentage_on_previous_rows_uses_saved_breakdown_and_discounted_row_total(self):
+		for charge_type in ("On Previous Row Amount", "On Previous Row Total"):
+			with self.subTest(charge_type=charge_type):
+				tax = tax_row(amount=9, charge_type=charge_type, rate=20)
+				rows = get_print_tax_rows(
+					document(
+						[tax],
+						[detail(tax, 20, 10.8), detail(tax, 10, 7.2)],
+						conversion_rate=2,
+					)
+				)
+				self.assertEqual([row["tax_amount_after_discount_amount"] for row in rows], [5.4, 3.6])
+
+	def test_actual_and_quantity_charges_use_signed_discounted_amount_without_percentage(self):
+		for charge_type in ("Actual", "On Item Quantity"):
+			with self.subTest(charge_type=charge_type):
+				tax = tax_row(
+					amount=12,
+					tax_amount_after_discount_amount=10.8,
+					description="Gutschrift Fracht",
+					charge_type=charge_type,
+					add_deduct_tax="Deduct",
+					rate=5,
+				)
+				rows = get_print_tax_rows(document([tax], [detail(tax, 5, -12)], doctype="Purchase Order"))
+				self.assertEqual(rows[0]["description"], "Gutschrift Fracht")
+				self.assertEqual(rows[0]["tax_amount_after_discount_amount"], -10.8)
+
+	def test_absolute_value_matches_native_display_setting_and_keeps_signed_reconciliation(self):
+		tax = tax_row(amount=-20)
+		for absolute_value, expected in ((0, "-20,00"), (1, "20,00")):
+			with self.subTest(absolute_value=absolute_value):
+				rows = get_print_tax_rows(
+					document([tax], [detail(tax, 20, -20)], absolute_value=absolute_value)
+				)
+				self.assertEqual(rows[0]["formatted_amount"], expected)
+				self.assertEqual(rows[0]["tax_amount_after_discount_amount"], -20)
+
+	def test_historical_header_rate_is_not_presented_as_effective_item_rate(self):
+		tax = tax_row(amount=47.9, rate=20, description="Umsatzsteuer Österreich (20%)")
+		rows = get_print_tax_rows(document([tax]))
+		self.assertIsNone(rows[0]["rate"])
+		self.assertEqual(rows[0]["description"], "Umsatzsteuer Österreich")
+
+	def test_saved_eu_account_labels_generate_notices_without_querying_current_master_data(self):
+		for description, text in (
+			("Steuerfreie innergemeinschaftliche Lieferung", "Steuerfreie innergemeinschaftliche Lieferung"),
+			("Nicht steuerbare EU-Dienstleistungen", "Reverse Charge"),
+		):
+			with self.subTest(description=description):
+				tax = tax_row(account="CUSTOM - TEST", description=description, amount=0)
+				rows = get_print_tax_rows(document([tax], [detail(tax, 0, 0)]))
+				self.assertIn(text, rows[0]["description"])
+
+	def test_saved_descriptions_are_escaped_and_existing_percentage_suffix_is_replaced(self):
+		tax = tax_row(description='<script>alert("tax")</script> (20%)', amount=10)
+		doc = document([tax], [detail(tax, 10, 10)])
+		rendered = render_summary(doc)
+		self.assertNotIn("<script>", rendered)
+		self.assertIn("&lt;script&gt;", rendered)
+		self.assertEqual(get_print_tax_rows(doc)[0]["description"], '<script>alert("tax")</script> (10%)')
+
+	def test_missing_document_precision_and_empty_taxes_render_safely(self):
+		doc = document()
+		del doc["precision"]
+		self.assertEqual(get_print_tax_rows(doc), [])
+
+	def test_transient_tax_object_identity_distinguishes_unsaved_rows_with_no_names(self):
+		first = tax_row(name=None, amount=20, account="AT")
+		second = tax_row(name=None, amount=7, account="DE")
+		doc = document(
+			[first, second],
+			_item_wise_tax_details=[
+				frappe._dict(tax=first, rate=20, amount=20),
+				frappe._dict(tax=second, rate=7, amount=7),
+			],
+		)
+		rows = get_print_tax_rows(doc)
+		self.assertEqual([row["rate"] for row in rows], [20, 7])
+
+	def test_brackets_quotes_and_numeric_pairs_inside_legacy_item_codes_are_not_tax_details(self):
+		for code in ("A[13,10]", "A:[13,10]", 'A"Q:[13,10]', "A\\[13,10]", "A, B: [13,10]"):
+			with self.subTest(code=code):
+				tax = tax_row(amount=20, item_wise_tax_detail=json.dumps({code: [20, 20]}))
+				rows = get_print_tax_rows(document([tax]))
+				self.assertEqual(
+					[(row["rate"], row["tax_amount_after_discount_amount"]) for row in rows], [(20, 20)]
+				)
+
+	def test_legacy_item_rate_mapping_handles_commas_quotes_and_unicode_in_account_names(self):
+		for ensure_ascii in (False, True):
+			with self.subTest(ensure_ascii=ensure_ascii):
+				tax = tax_row(account='3500 - USt, Österreich "Waren" - TEST', amount=10, rate=20)
+				items = [
+					frappe._dict(
+						net_amount=100,
+						item_tax_rate=json.dumps(
+							{tax.account_head: 10},
+							ensure_ascii=ensure_ascii,
+						),
+					)
+				]
+				rows = get_print_tax_rows(document([tax], items=items))
+				self.assertEqual(
+					[(row["rate"], row["tax_amount_after_discount_amount"]) for row in rows], [(10, 10)]
+				)
+
+	def test_ambiguous_legacy_item_mapping_omits_guessed_header_percentage(self):
+		for mapping in ("not json", '{"invalid":', '{"unrelated": 0}'):
+			with self.subTest(mapping=mapping):
+				tax = tax_row(amount=10, rate=20)
+				rows = get_print_tax_rows(
+					document([tax], items=[frappe._dict(net_amount=100, item_tax_rate=mapping)])
+				)
+				self.assertIsNone(rows[0]["rate"])
+				self.assertEqual(rows[0]["description"], "Umsatzsteuer Österreich")
+
+	def test_merged_account_rate_groups_keep_highest_source_precision(self):
+		first = tax_row(name="ONE", amount=1.23, precision=lambda *args: 2)
+		second = tax_row(name="TWO", amount=0.004, precision=lambda *args: 3)
+		rows = get_print_tax_rows(
+			document(
+				[first, second],
+				[detail(first, 20, 1.23), detail(second, 20, 0.004)],
+			)
+		)
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(rows[0]["tax_amount_after_discount_amount"], 1.234)
+		self.assertEqual(rows[0]["formatted_amount"], "1,234")

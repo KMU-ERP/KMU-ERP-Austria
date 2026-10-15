@@ -1,0 +1,264 @@
+<!-- KMU_TAX_SUMMARY_V2 -->
+{#
+  Central, editable KMU tax summary linked by Print Format Field Template.
+  ERPNext supplies the calculated amounts. This HTML only groups saved item tax
+  details by account and effective rate; it never reads current Item Tax Templates.
+  Older ERPNext snapshots and unsaved print previews are supported below.
+#}
+{%- macro is_numeric(value) -%}
+  {%- set text = frappe.utils.cstr(value).strip() -%}
+  {%- set valid = namespace(value=(text != '')) -%}
+  {%- for character in text -%}
+    {%- if character not in '0123456789.+-eE' -%}{%- set valid.value = false -%}{%- endif -%}
+  {%- endfor -%}
+  {%- set number = text | float(default=none) -%}
+  {%- if valid.value and number is not none and number == number and number | abs < 1e100 -%}1{%- endif -%}
+{%- endmacro -%}
+{%- set summary = namespace(groups={}, has_zero_notice=false) -%}
+{%- set precision = doc.precision('tax_amount_after_discount_amount', 'taxes') if doc.precision is callable else 2 -%}
+{%- set precision = precision if precision is not none else 2 -%}
+{%- set conversion = frappe.utils.flt(doc.get('conversion_rate')) -%}
+{%- set conversion = conversion if conversion > 0 else 1 -%}
+{%- set category = (doc.get('tax_category') or '').strip() -%}
+{%- set zero_notice = '' -%}
+{%- if category == 'EU Waren Verkauf' -%}
+  {%- set zero_notice = 'Steuerfreie innergemeinschaftliche Lieferung' -%}
+{%- elif category == 'EU Dienstleistung Verkauf' or 'reverse charge' in category | lower or 'rc' in category.lower().replace('-', ' ').replace('_', ' ').split() -%}
+  {%- set zero_notice = 'Reverse Charge: Steuerschuldnerschaft des Leistungsempfängers' -%}
+{%- endif -%}
+
+{%- for tax in doc.get('taxes') or [] if tax.get('category') != 'Valuation' -%}
+  {%- set row = namespace(buckets={}, amounts=none, source=[], native=false, has_rate=false, total=0, units=0) -%}
+  {%- set row_precision = tax.precision('tax_amount_after_discount_amount') if tax.precision is callable else precision -%}
+  {%- set row_precision = row_precision if row_precision is not none else precision -%}
+  {%- set factor = 10 ** row_precision -%}
+  {%- set amount = tax.get('tax_amount_after_discount_amount') -%}
+  {%- set amount = frappe.utils.flt(amount if is_numeric(amount) else tax.get('tax_amount')) -%}
+  {%- set amount = -amount if tax.get('add_deduct_tax') == 'Deduct' else amount -%}
+  {%- set target_units = frappe.utils.cint(frappe.utils.flt(amount * factor, 0)) -%}
+
+  {%- if tax.get('charge_type') in ['On Net Total', 'On Previous Row Amount', 'On Previous Row Total'] -%}
+    {# Persisted ERPNext v16 detail amounts are in company currency. #}
+    {%- for detail in doc.get('item_wise_tax_details') or [] -%}
+      {%- if tax.get('name') and detail.get('tax_row') == tax.get('name') and is_numeric(detail.get('rate')) and is_numeric(detail.get('amount')) -%}
+        {%- set rate = frappe.utils.flt(detail.get('rate')) -%}
+        {%- set saved = frappe.utils.flt(detail.get('amount')) / conversion -%}
+        {%- set unused = row.buckets.update({rate: row.buckets.get(rate, 0) + saved}) -%}
+        {%- set row.native = true -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {%- if not row.buckets -%}
+      {%- for detail in doc.get('_item_wise_tax_details') or [] -%}
+        {%- set referenced = detail.get('tax') -%}
+        {%- if referenced and (referenced == tax or (tax.get('name') and referenced.get('name') == tax.get('name'))) and is_numeric(detail.get('rate')) and is_numeric(detail.get('amount')) -%}
+          {%- set rate = frappe.utils.flt(detail.get('rate')) -%}
+          {%- set saved = frappe.utils.flt(detail.get('amount')) / conversion -%}
+          {%- set unused = row.buckets.update({rate: row.buckets.get(rate, 0) + saved}) -%}
+          {%- set row.native = true -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+
+    {# Older snapshots contain transaction-currency [rate, amount] pairs.
+       Read numeric pairs without parsing arbitrary/broken JSON at print time. #}
+    {%- if not row.buckets -%}
+      {%- set snapshot = tax.get('item_wise_tax_detail') or {} -%}
+      {%- if snapshot is mapping -%}
+        {%- set row.source = snapshot.values() -%}
+      {%- elif snapshot is string and snapshot.strip().startswith('{') and snapshot.strip().endswith('}') -%}
+        {# Item codes can contain brackets, quotes and commas: only read arrays
+           outside quoted keys. Malformed numeric pairs are ignored below. #}
+        {%- set scan = namespace(quoted=false, escaped=false, capture=false, pair='', previous='') -%}
+        {%- for character in snapshot -%}
+          {%- if scan.escaped -%}
+            {%- set scan.escaped = false -%}
+            {%- if scan.capture -%}{%- set scan.pair = scan.pair ~ character -%}{%- endif -%}
+          {%- elif character == '\\' and scan.quoted -%}
+            {%- set scan.escaped = true -%}
+            {%- if scan.capture -%}{%- set scan.pair = scan.pair ~ character -%}{%- endif -%}
+          {%- elif character == '"' -%}
+            {%- set scan.quoted = not scan.quoted -%}
+            {%- if scan.capture -%}{%- set scan.pair = scan.pair ~ character -%}{%- endif -%}
+          {%- elif not scan.quoted and character == '[' -%}
+            {%- set scan.capture = scan.previous == ':' -%}
+            {%- set scan.pair = '' -%}
+          {%- elif not scan.quoted and character == ']' and scan.capture -%}
+            {%- set unused = row.source.append(scan.pair.split(',')) -%}
+            {%- set scan.capture = false -%}
+          {%- elif scan.capture -%}
+            {%- set scan.pair = scan.pair ~ character -%}
+          {%- endif -%}
+          {%- if not scan.quoted and character.strip() -%}{%- set scan.previous = character -%}{%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {%- for pair in row.source -%}
+        {%- if pair is sequence and pair is not string and pair | length >= 2 and is_numeric(pair[0]) and is_numeric(pair[1]) -%}
+          {%- set rate = frappe.utils.flt(pair[0]) -%}
+          {%- set unused = row.buckets.update({rate: row.buckets.get(rate, 0) + frappe.utils.flt(pair[1])}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- if not row.buckets and tax.get('charge_type') == 'On Net Total' -%}
+      {%- for item in doc.get('items') or [] if not (doc.doctype == 'Quotation' and item.get('is_alternative')) -%}
+        {%- set item_rate = namespace(found=false, value=tax.get('rate')) -%}
+        {%- set mapping = item.get('item_tax_rate') or {} -%}
+        {%- if mapping is string and mapping.strip() not in ['', '{}'] -%}{%- set item_rate.value = none -%}{%- endif -%}
+        {%- if mapping is mapping and tax.get('account_head') in mapping -%}
+          {%- set item_rate.found = true -%}
+          {%- set item_rate.value = mapping.get(tax.get('account_head')) -%}
+        {%- elif mapping is string and mapping.strip().startswith('{') and mapping.strip().endswith('}') -%}
+          {%- set account_key = json.dumps(tax.get('account_head')) -%}
+          {%- set account_key_unescaped = json.dumps(tax.get('account_head'), ensure_ascii=false) -%}
+          {%- for key in [account_key, account_key_unescaped] -%}
+            {%- set key_start = mapping.find(key) -%}
+            {%- set value = mapping[key_start + key | length:].lstrip() if key_start >= 0 else '' -%}
+            {%- if value.startswith(':') -%}
+              {%- set item_rate.found = true -%}
+              {%- set item_rate.value = value[1:].split(',', 1)[0].split('}', 1)[0].strip().strip('"') -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- if is_numeric(item_rate.value) and is_numeric(item.get('net_amount')) -%}
+          {%- set rate = frappe.utils.flt(item_rate.value) -%}
+          {%- if rate or item_rate.found -%}
+            {%- set saved = frappe.utils.flt(item.get('net_amount')) * rate / 100 -%}
+            {%- set unused = row.buckets.update({rate: row.buckets.get(rate, 0) + saved}) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+
+    {# v16 details are already discounted: convert directly and reconcile cents.
+       Only older, pre-discount snapshots need proportional discount allocation.
+       Work in currency units and give rounding cents to the largest remainder.
+       Zero-rate items never receive ERPNext's last-item rounding adjustment. #}
+    {%- for rate, saved in row.buckets.items() -%}
+      {%- set unused = row.buckets.update({rate: saved if rate else 0}) -%}
+      {%- set row.total = row.total + (saved if rate else 0) -%}
+      {%- if rate -%}{%- set row.has_rate = true -%}{%- endif -%}
+    {%- endfor -%}
+    {%- set rounded_total = frappe.utils.flt(row.total, row_precision) -%}
+    {%- if row.buckets and ((row.native and row.has_rate) or rounded_total or target_units == 0) -%}
+      {%- set allocated = {} -%}
+      {%- for rate, saved in row.buckets.items() -%}
+        {%- set raw = saved * target_units / row.total if not row.native and rounded_total else saved * factor -%}
+        {%- set units = frappe.utils.cint(frappe.utils.flt(raw, 0)) -%}
+        {%- set unused = allocated.update({rate: {'raw': raw, 'units': units}}) -%}
+        {%- set row.units = row.units + units -%}
+      {%- endfor -%}
+      {%- set remainder = target_units - row.units -%}
+      {%- set step = 1 if remainder > 0 else -1 -%}
+      {# Fine exchange rates can turn one company-currency cent into many
+         document-currency units. Allocate whole passes together so the Jinja
+         sandbox never receives a range with hundreds of thousands of cents. #}
+      {%- set rates = allocated | reject('equalto', 0) | list -%}
+      {%- set passes = (remainder | abs) // (rates | length) if rates else 0 -%}
+      {%- if passes -%}
+        {%- for rate in rates -%}
+          {%- set unused = allocated[rate].update({'units': allocated[rate].units + passes * step}) -%}
+        {%- endfor -%}
+        {%- set remainder = remainder - passes * step * (rates | length) -%}
+      {%- endif -%}
+      {%- for cent in range(remainder | abs) -%}
+        {%- set best = namespace(rate=none, score=none) -%}
+        {%- for rate, value in allocated.items() if rate -%}
+          {%- set score = (value.raw - value.units) * step -%}
+          {%- if best.score is none or score > best.score -%}
+            {%- set best.rate = rate -%}{%- set best.score = score -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- if best.rate is not none -%}
+          {%- set unused = allocated[best.rate].update({'units': allocated[best.rate].units + step}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {# At very fine exchange rates, company-currency rounding can erase a
+         whole rate's amount. Do not invent an opposite-sign tax to reconcile
+         that lost information: the saved header amount remains a safe fallback. #}
+      {%- set reliable = namespace(value=true) -%}
+      {%- for rate, value in allocated.items() -%}
+        {%- if row.native and ((row.buckets[rate] > 0 and value.units < 0) or (row.buckets[rate] < 0 and value.units > 0) or (row.buckets[rate] == 0 and value.units * target_units < 0)) -%}
+          {%- set reliable.value = false -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if reliable.value -%}
+        {%- set row.amounts = {} -%}
+        {%- for rate, value in allocated.items() -%}
+          {%- set unused = row.amounts.update({rate: value.units / factor}) -%}
+        {%- endfor -%}
+      {%- endif -%}
+    {%- endif -%}
+    {# A historical header rate may only be a placeholder for mixed item rates. #}
+    {%- if row.amounts is none and amount == 0 and is_numeric(tax.get('rate')) and frappe.utils.flt(tax.get('rate')) == 0 -%}
+      {%- set row.amounts = {0: 0} -%}
+    {%- endif -%}
+  {%- endif -%}
+  {%- if row.amounts is none -%}{%- set row.amounts = {none: amount} -%}{%- endif -%}
+
+  {%- for rate, rate_amount in row.amounts.items() -%}
+    {%- set description = (tax.get('description') or 'Steuern und Abgaben').strip() -%}
+    {%- if rate is not none or tax.get('charge_type') in ['On Net Total', 'On Previous Row Amount', 'On Previous Row Total'] -%}
+      {# Remove a pre-existing trailing percentage before adding the item rate. #}
+      {%- if description.endswith('%') or description.endswith('%)') -%}
+        {%- set prefix = description.removesuffix(')').removesuffix('%').rstrip() -%}
+        {%- set suffix = namespace(start=prefix | length, scanning=true) -%}
+        {%- for character in prefix | reverse -%}
+          {%- if suffix.scanning and character in '0123456789.,' -%}
+            {%- set suffix.start = suffix.start - 1 -%}
+          {%- else -%}{%- set suffix.scanning = false -%}{%- endif -%}
+        {%- endfor -%}
+        {%- if suffix.start < prefix | length -%}
+          {%- set description = prefix[:suffix.start].rstrip().removesuffix('(').rstrip(' –-:') -%}
+        {%- endif -%}
+      {%- endif -%}
+      {%- if rate is not none -%}
+        {%- set rate_text = ('%.10f' | format(rate)).rstrip('0').rstrip('.').replace('.', ',') -%}
+        {%- set description = description ~ ' (' ~ rate_text ~ '%)' -%}
+      {%- endif -%}
+    {%- endif -%}
+    {%- if rate == 0 and rate_amount == 0 -%}
+      {%- set account_number = (tax.get('account_head') or '').split(' - ', 1)[0].strip() -%}
+      {%- set notice = zero_notice -%}
+      {%- set account_label = ((tax.get('account_head') or '') ~ ' ' ~ description) | lower -%}
+      {%- if not notice and ('innergemeinschaftliche lieferung' in account_label or 'steuerfreie eu-waren' in account_label or account_number == '3512') -%}
+        {%- set notice = 'Steuerfreie innergemeinschaftliche Lieferung' -%}
+      {%- elif not notice and ('reverse charge' in account_label or 'nicht steuerbare eu-dienstleistungen' in account_label or account_number == '3513') -%}
+        {%- set notice = 'Reverse Charge: Steuerschuldnerschaft des Leistungsempfängers' -%}
+      {%- endif -%}
+      {%- if notice -%}
+        {%- set description = notice ~ ' (0%)' -%}
+        {%- set summary.has_zero_notice = true -%}
+      {%- endif -%}
+    {%- endif -%}
+    {%- set key = (tax.get('account_head'), description, tax.get('charge_type'), tax.get('add_deduct_tax'), rate) -%}
+    {%- if key not in summary.groups -%}
+      {%- set unused = summary.groups.update({key: {'description': description, 'account': tax.get('account_head') or '', 'rate': rate, 'amount': 0, 'precision': row_precision}}) -%}
+    {%- endif -%}
+    {%- set unused = summary.groups[key].update({'amount': summary.groups[key].amount + rate_amount, 'precision': [summary.groups[key].precision, row_precision] | max}) -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- if zero_notice and not summary.has_zero_notice -%}
+  {%- set unused = summary.groups.update({('notice',): {'description': zero_notice ~ ' (0%)', 'account': '', 'rate': 0, 'amount': 0, 'precision': precision}}) -%}
+{%- endif -%}
+
+{%- if summary.groups %}
+<div data-fieldname="taxes" class="kmu-tax-summary">
+<style>
+.print-format .kmu-tax-summary { page-break-inside: avoid; page-break-after: avoid; }
+.print-format .kmu-tax-summary .table { table-layout: fixed; margin: 0; font-size: inherit; }
+.print-format .kmu-tax-summary .table td { border: 0 !important; padding: 3px 0 !important; background: transparent !important; }
+.print-format .kmu-tax-summary .kmu-tax-description { width: 70%; color: #737373; font-size: 9pt; }
+.print-format .kmu-tax-summary .kmu-tax-amount { width: 30%; white-space: nowrap; }
+.print-format .kmu-tax-summary .table td .value { font-size: inherit; line-height: 1.5; }
+</style>
+<table class="table table-condensed" aria-label="{{ _('Taxes and Charges') | e }}">
+  <tbody>
+    {%- for value in summary.groups.values() %}
+    <tr class="kmu-tax-row" data-tax-account="{{ value.account | e }}" data-tax-rate="{{ value.rate if value.rate is not none else '' }}" data-tax-amount="{{ frappe.utils.flt(value.amount, value.precision) }}">
+      <td class="kmu-tax-description"><div class="value">{{ value.description | e }}</div></td>
+      <td class="text-right kmu-tax-amount"><div class="value">{{ frappe.utils.fmt_money(value.amount | abs if doc.get('absolute_value') else value.amount, precision=value.precision, currency=doc.get('currency')) }}</div></td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}

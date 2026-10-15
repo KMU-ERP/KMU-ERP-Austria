@@ -15,12 +15,18 @@ from kmu_erp_austria.bmd_export.services.models import (
 	NormalizedTax,
 )
 
-
 STOCK_CLEARING_ACCOUNT_TYPES = {"Stock", "Stock Received But Not Billed"}
 INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
-	"Tax", "Stock", "Stock Adjustment", "Stock Received But Not Billed",
-	"Expenses Included In Valuation", "Expenses Included In Asset Valuation",
+	"Tax",
+	"Stock",
+	"Stock Adjustment",
+	"Stock Received But Not Billed",
+	"Expenses Included In Valuation",
+	"Expenses Included In Asset Valuation",
 }
+EU_ZERO_TAX_ACCOUNT_NUMBERS = {"3512", "3513"}
+OSS_TAX_ACCOUNT_NUMBERS = {"3511"}
+OSS_TEMPLATE_TITLES = {"Deutschland", "Deutschland – OSS", "OSS Deutschland", "DE OSS Verkauf"}  # noqa: RUF001
 
 
 def _bmd_stock_account(row, company: str, account: str, *, check_permissions: bool = True) -> dict:
@@ -46,23 +52,41 @@ def _bmd_stock_account(row, company: str, account: str, *, check_permissions: bo
 		return {**result, "bmd_source_account_error": message, "bmd_source_account_error_code": code}
 
 	if check_permissions and not item.has_permission("read"):
-		return invalid(_("Item {0} cannot be read. Ask for access before selecting its BMD expense account.").format(row.item_code))
+		return invalid(
+			_("Item {0} cannot be read. Ask for access before selecting its BMD expense account.").format(
+				row.item_code
+			)
+		)
 	defaults = [default for default in item.get("item_defaults") or [] if default.company == company]
 	if len(defaults) > 1:
-		return invalid(_("Item {0} has multiple company defaults for {1}. Keep exactly one confirmed expense account for the BMD export.").format(row.item_code, company))
+		return invalid(
+			_(
+				"Item {0} has multiple company defaults for {1}. Keep exactly one confirmed expense account for the BMD export."
+			).format(row.item_code, company)
+		)
 	selected_account = defaults[0].expense_account if defaults else None
 	if not selected_account:
 		return invalid(
-			_("Stock item {0} uses a stock clearing account in the invoice. Set and save its expense account under Item Defaults for company {1}, then create the BMD account mapping for that account.").format(row.item_code, company),
+			_(
+				"Stock item {0} uses a stock clearing account in the invoice. Set and save its expense account under Item Defaults for company {1}, then create the BMD account mapping for that account."
+			).format(row.item_code, company),
 			"STOCK_ITEM_ACCOUNT_REQUIRED",
 		)
 	result["bmd_source_account"] = selected_account
 	try:
 		expense = frappe.get_cached_doc("Account", selected_account)
 	except frappe.DoesNotExistError:
-		return invalid(_("Expense account {0} saved for stock item {1} no longer exists. Select and save a valid expense account in the Item Defaults for {2}.").format(selected_account, row.item_code, company))
+		return invalid(
+			_(
+				"Expense account {0} saved for stock item {1} no longer exists. Select and save a valid expense account in the Item Defaults for {2}."
+			).format(selected_account, row.item_code, company)
+		)
 	if check_permissions and not expense.has_permission("read"):
-		return invalid(_("Expense account {0} saved for stock item {1} cannot be read. Ask for access or select an accessible expense account in the Item Defaults for {2}.").format(selected_account, row.item_code, company))
+		return invalid(
+			_(
+				"Expense account {0} saved for stock item {1} cannot be read. Ask for access or select an accessible expense account in the Item Defaults for {2}."
+			).format(selected_account, row.item_code, company)
+		)
 	if (
 		expense.company != company
 		or expense.disabled
@@ -71,7 +95,11 @@ def _bmd_stock_account(row, company: str, account: str, *, check_permissions: bo
 		or expense.report_type != "Profit and Loss"
 		or expense.account_type in INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES
 	):
-		return invalid(_("Expense account {0} saved for stock item {1} is not an active expense account for {2}. Select a company expense account, not a tax, stock or clearing account, in the Item Defaults.").format(selected_account, row.item_code, company))
+		return invalid(
+			_(
+				"Expense account {0} saved for stock item {1} is not an active expense account for {2}. Select a company expense account, not a tax, stock or clearing account, in the Item Defaults."
+			).format(selected_account, row.item_code, company)
+		)
 	return result
 
 
@@ -99,14 +127,20 @@ def _applicable_item_taxes(
 	# Multi-rate invoice templates can set every row's nominal rate to zero;
 	# the Account's configured rate still distinguishes the real zero-rate account.
 	zero_rate_rows = tuple(
-		tax for tax in taxes
+		tax
+		for tax in taxes
 		if decimal_value(tax_rows[tax.tax_row].rate) == 0
 		and decimal_value((account_rates or {}).get(tax.account)) == 0
 	)
 	return zero_rate_rows or tuple(taxes)
 
 
-def _unmatched_item_tax_accounts(row, taxes: list[NormalizedTax], tax_rows: dict) -> tuple[str, ...]:
+def _unmatched_item_tax_accounts(
+	row,
+	taxes: list[NormalizedTax],
+	tax_rows: dict,
+	intentional_zero_accounts: set[str] | None = None,
+) -> tuple[str, ...]:
 	# Use the invoice's saved rate snapshot, not today's mutable Item Tax Template.
 	# A sales-only template on a purchase can otherwise look like a tax-free item.
 	if not row.get("item_tax_template") or not row.base_net_amount:
@@ -115,21 +149,39 @@ def _unmatched_item_tax_accounts(row, taxes: list[NormalizedTax], tax_rows: dict
 		return ()
 	try:
 		rates = json.loads(row.get("item_tax_rate") or "{}")
-	except (ValueError, TypeError):
+	except ValueError, TypeError:
 		return ()
 	if not isinstance(rates, dict):
 		return ()
 	invoice_accounts = {tax.account_head for tax in tax_rows.values()}
+	explicit_zero_accounts = set(intentional_zero_accounts or ())
+	# A saved zero that differs from the invoice's nominal nonzero rate can
+	# only come from an item override, rather than its inherited header rate.
+	explicit_zero_accounts.update(
+		tax.account_head for tax in tax_rows.values() if decimal_value(getattr(tax, "rate", 0)) != 0
+	)
 	declared_accounts = set()
 	for account, rate in rates.items():
+		# ERPNext writes N/A only for an explicit not-applicable override. In
+		# contrast, it copies ordinary zero rates from the invoice's tax rows,
+		# even when the selected item template belongs to the wrong direction.
+		if rate == "N/A" and account in invoice_accounts:
+			return ()
 		try:
-			if decimal_value(rate) != 0:
+			value = decimal_value(rate)
+			if value != 0:
 				declared_accounts.add(account)
-		except InvalidOperation:
-			# ERPNext uses "N/A" for explicitly not applicable taxes. Respect
-			# that choice for invoice accounts rather than infer a template error.
-			if account in invoice_accounts:
+			elif (
+				account in invoice_accounts
+				and account in explicit_zero_accounts
+				and rate is not None
+				and rate != ""
+			):
+				# Dedicated native zero accounts or a proven explicit override
+				# can coexist with other AT/DE rates in a shared item matrix.
 				return ()
+		except InvalidOperation:
+			continue
 	if declared_accounts and not declared_accounts.intersection(invoice_accounts):
 		return tuple(sorted(declared_accounts))
 	return ()
@@ -155,11 +207,26 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		raise ValueError(_("{0} {1} has an invalid conversion rate.").format(_(doctype), name))
 
 	tax_rows = {row.name: row for row in doc.get("taxes") or []}
+	tax_accounts = {row.account_head for row in tax_rows.values() if row.account_head}
 	account_rates = {
-		row.account_head: frappe.get_cached_value("Account", row.account_head, "tax_rate")
-		for row in tax_rows.values()
-		if row.account_head
+		account: frappe.get_cached_value("Account", account, "tax_rate") for account in tax_accounts
 	}
+	account_numbers = {
+		account: frappe.get_cached_value("Account", account, "account_number") for account in tax_accounts
+	}
+	intentional_zero_accounts = {
+		account for account, number in account_numbers.items() if number in EU_ZERO_TAX_ACCOUNT_NUMBERS
+	}
+	country = _address_country(address)
+	if is_sales:
+		is_oss = any(number in OSS_TAX_ACCOUNT_NUMBERS for number in account_numbers.values())
+		if not is_oss and doc.get("taxes_and_charges"):
+			is_oss = (
+				frappe.get_cached_value("Sales Taxes and Charges Template", doc.taxes_and_charges, "title")
+				in OSS_TEMPLATE_TITLES
+			)
+		if is_oss:
+			country = _address_country(doc.get("shipping_address_name")) or country
 	item_rows = {row.name for row in doc.items}
 	accounting_dimension_fields = frappe.get_all(
 		"Accounting Dimension", filters={"disabled": 0}, pluck="fieldname"
@@ -212,8 +279,17 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 					if row.get(fieldname)
 				),
 				item_tax_template=row.get("item_tax_template"),
-				unmatched_tax_accounts=_unmatched_item_tax_accounts(row, item_taxes, tax_rows),
-				**(_bmd_stock_account(row, doc.company, account, check_permissions=check_permissions) if not is_sales else {}),
+				unmatched_tax_accounts=_unmatched_item_tax_accounts(
+					row,
+					item_taxes,
+					tax_rows,
+					intentional_zero_accounts,
+				),
+				**(
+					_bmd_stock_account(row, doc.company, account, check_permissions=check_permissions)
+					if not is_sales
+					else {}
+				),
 			)
 		)
 
@@ -230,7 +306,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		party=party,
 		party_name=party_name or party,
 		control_account=doc.debit_to if is_sales else doc.credit_to,
-		country=_address_country(address),
+		country=country,
 		tax_category=doc.get("tax_category"),
 		currency=doc.currency,
 		company_currency=company_currency,

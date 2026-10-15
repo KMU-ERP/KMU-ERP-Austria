@@ -11,7 +11,7 @@
   },
   {
    "default": "1",
-   "description": "Shows the BMD Export icon and its entry in the Desk selector for all users with the required roles. Export access and company settings remain available through search.",
+   "description": "Shows BMD below Quality when at least one company has enabled BMD Export Settings. Applies to the new and classic Desk for users with the required roles.",
    "fieldname": "show_bmd_export_on_desk",
    "fieldtype": "Check",
    "label": "Show BMD Export on Desk"

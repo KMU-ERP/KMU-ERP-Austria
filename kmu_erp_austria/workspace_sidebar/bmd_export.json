@@ -1,7 +1,7 @@
 {
  "app": "kmu_erp_austria",
  "doctype": "Workspace Sidebar",
- "header_icon": "file-output",
+ "header_icon": "bmd-export-duotone",
  "items": [
   {
    "icon": "house",

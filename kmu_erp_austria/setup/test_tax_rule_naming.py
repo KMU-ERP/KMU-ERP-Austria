@@ -9,6 +9,10 @@ import frappe
 from frappe.model.naming import append_number_if_name_exists
 
 from kmu_erp_austria.setup import tax_templates
+from kmu_erp_austria.setup.test_item_group_tax_matrix import (
+	LEGACY_PURCHASE_TEMPLATES,
+	LEGACY_SALES_TEMPLATES,
+)
 
 
 class RuleDocument(frappe._dict):
@@ -60,8 +64,8 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 		self.template_titles = {
 			(f"{tax_type} Taxes and Charges Template", f"{tpl['title']} - KEA"): tpl["title"]
 			for tax_type, templates in (
-				("Sales", tax_templates.AT_SALES_TEMPLATES),
-				("Purchase", tax_templates.AT_PURCHASE_TEMPLATES),
+				("Sales", LEGACY_SALES_TEMPLATES),
+				("Purchase", LEGACY_PURCHASE_TEMPLATES),
 			)
 			for tpl in templates
 		}
@@ -161,8 +165,8 @@ class TaxRuleNamingTestCase(unittest.TestCase):
 class TestReadableNativeTaxRuleCreation(TaxRuleNamingTestCase):
 	def test_every_category_uses_company_suffix_and_native_set_name(self):
 		for tax_type, templates in (
-			("Sales", tax_templates.AT_SALES_TEMPLATES),
-			("Purchase", tax_templates.AT_PURCHASE_TEMPLATES),
+			("Sales", LEGACY_SALES_TEMPLATES),
+			("Purchase", LEGACY_PURCHASE_TEMPLATES),
 		):
 			for template in templates:
 				category = template["tax_category"]
@@ -314,8 +318,8 @@ class TestReadableNativeTaxRuleMigration(TaxRuleNamingTestCase):
 
 	def test_pristine_native_series_rules_are_renamed_for_all_nine_categories(self):
 		for index, (tax_type, template) in enumerate(
-			[("Sales", tpl) for tpl in tax_templates.AT_SALES_TEMPLATES]
-			+ [("Purchase", tpl) for tpl in tax_templates.AT_PURCHASE_TEMPLATES],
+			[("Sales", tpl) for tpl in LEGACY_SALES_TEMPLATES]
+			+ [("Purchase", tpl) for tpl in LEGACY_PURCHASE_TEMPLATES],
 			start=1,
 		):
 			category = template["tax_category"]

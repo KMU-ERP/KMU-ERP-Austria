@@ -11,6 +11,10 @@ from unittest.mock import Mock, patch
 import frappe
 
 from kmu_erp_austria.setup import item_group_defaults as setup
+from kmu_erp_austria.setup.test_item_group_tax_matrix import (
+	LEGACY_ITEM_TAX_TEMPLATES,
+	LEGACY_TAX_CATEGORIES,
+)
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data"
 
@@ -130,11 +134,11 @@ class TestItemGroupSeedData(unittest.TestCase):
 	def test_every_seed_assignment_has_a_readable_canonical_category_and_template(self):
 		from kmu_erp_austria.setup import tax_templates
 
-		titles = {template["title"] for template in tax_templates.ITEM_TAX_TEMPLATES}
+		titles = {template["title"] for template in LEGACY_ITEM_TAX_TEMPLATES}
 		for name, row in self.defaults.items():
 			for category in setup.TAX_CATEGORIES:
 				with self.subTest(group=name, category=category):
-					self.assertIn(category, tax_templates.TAX_CATEGORIES)
+					self.assertIn(category, LEGACY_TAX_CATEGORIES)
 					if row[category]:
 						self.assertIn(row[category], titles)
 						self.assertNotIn("_", row[category])
@@ -392,19 +396,19 @@ class TestItemGroupDefaultPreservation(unittest.TestCase):
 				)
 				self.assertEqual([dict(row) for row in self.group.taxes], before)
 
-	def test_public_setup_scopes_companies_and_does_not_commit(self):
-		self.frappe.get_all.return_value = ["Austria A", "Germany"]
-		self.frappe.db.get_value.side_effect = (
-			lambda doctype, company, field: "Austria" if company == "Austria A" else "Germany"
-		)
+	def test_public_compatibility_setup_delegates_to_category_free_configuration(self):
 		with (
-			patch.object(setup, "ensure_item_groups"),
+			patch("kmu_erp_austria.setup.tax_setup.ensure_tax_configuration", return_value={"ready": True}) as configure,
 			patch.object(setup, "_assign_defaults") as assign,
 			patch.object(setup, "migrate_legacy_item_taxes") as migrate,
 		):
-			setup.import_item_group_defaults()
-		assign.assert_called_once_with("Austria A")
-		migrate.assert_called_once_with("Austria A")
+			self.assertEqual(setup.import_item_group_defaults(), {"ready": True})
+			configure.assert_called_once_with(company=None)
+			configure.reset_mock()
+			setup.import_item_group_defaults(company=self.company)
+			configure.assert_called_once_with(company=self.company)
+		assign.assert_not_called()
+		migrate.assert_not_called()
 		self.frappe.db.commit.assert_not_called()
 
 	def test_direct_purchase_only_template_retains_purchase_intent(self):
@@ -626,59 +630,22 @@ class TestItemGroupDefaultPreservation(unittest.TestCase):
 		self.assertEqual(self.group.taxes[0].item_tax_template, "Legacy A")
 		self.group.save.assert_not_called()
 
-	def test_native_group_seeding_promotes_mixed_parent_preserves_custom_location_and_moves_restaurant(self):
-		specs = [
-			{"item_group_name": "All Item Groups", "parent_item_group": "", "is_group": 1},
-			{"item_group_name": "Products", "parent_item_group": "All Item Groups", "is_group": 1},
-			{"item_group_name": "Services", "parent_item_group": "All Item Groups", "is_group": 1},
-			{"item_group_name": "Grundnahrungsmittel", "parent_item_group": "Products", "is_group": 1},
-			{
-				"item_group_name": "Grundnahrungsmittel (AT 4,9%, DE 7%)",
-				"parent_item_group": "Grundnahrungsmittel",
-				"is_group": 0,
-			},
-			{"item_group_name": "Speisen in der Gastronomie", "parent_item_group": "Services", "is_group": 0},
-		]
-		registry = {
-			"Root": GroupDocument("Root", parent="", is_group=1),
-			"Products": GroupDocument("Products", parent="Root", is_group=1),
-			"Services": GroupDocument("Services", parent="Root", is_group=1),
-			"Grundnahrungsmittel": GroupDocument("Grundnahrungsmittel", parent="Custom location"),
-			"Speisen in der Gastronomie": GroupDocument("Speisen in der Gastronomie"),
-		}
-
-		def document(payload, name=None):
-			if name is not None:
-				return registry[name]
-			doc = GroupDocument(
-				payload["item_group_name"], parent=payload["parent_item_group"], is_group=payload["is_group"]
-			)
-			doc.insert.side_effect = lambda **kwargs: registry.setdefault(doc.name, doc)
-			return doc
-
-		self.frappe.get_all.return_value = [
-			frappe._dict(name=name, parent_item_group=doc.parent_item_group) for name, doc in registry.items()
-		]
-		self.frappe.db.exists.side_effect = lambda doctype, name: name in registry
-		self.frappe.get_doc.side_effect = document
-		with patch.object(setup, "_read_json", return_value=specs):
-			setup.ensure_item_groups()
-			setup.ensure_item_groups()
-		self.assertEqual(registry["Grundnahrungsmittel"].parent_item_group, "Custom location")
-		self.assertTrue(registry["Grundnahrungsmittel"].is_group)
-		registry["Grundnahrungsmittel"].save.assert_called_once_with(ignore_permissions=True)
-		self.assertEqual(registry["Speisen in der Gastronomie"].parent_item_group, "Services")
-		registry["Speisen in der Gastronomie"].save.assert_called_once_with(ignore_permissions=True)
-		registry["Grundnahrungsmittel (AT 4,9%, DE 7%)"].insert.assert_called_once_with(
-			ignore_permissions=True
-		)
+	def test_group_compatibility_setup_creates_only_neutral_group_without_reseeding_tax_groups(self):
+		with (
+			patch("kmu_erp_austria.setup.simplified_tax_migration.ensure_neutral_item_group", return_value="Allgemein") as neutral,
+			patch.object(setup, "_read_json") as historical_manifest,
+		):
+			self.assertEqual(setup.ensure_item_groups(), {"Allgemein": "Allgemein"})
+			self.assertEqual(setup.ensure_item_groups(), {"Allgemein": "Allgemein"})
+		self.assertEqual(neutral.call_count, 2)
+		historical_manifest.assert_not_called()
+		self.frappe.get_doc.assert_not_called()
+		self.frappe.get_all.assert_not_called()
 		self.frappe.db.commit.assert_not_called()
 
 
 class TestPartialItemGroupDefaultAssignments(unittest.TestCase):
 	def setUp(self):
-		from kmu_erp_austria.setup.tax_templates import ITEM_TAX_TEMPLATES
-
 		self.frappe = self.enterContext(patch.object(setup, "frappe"))
 		self.enterContext(patch.object(setup, "_", side_effect=lambda message: message))
 		self.messages = self.enterContext(patch.object(setup.click, "echo"))
@@ -692,7 +659,7 @@ class TestPartialItemGroupDefaultAssignments(unittest.TestCase):
 		self.enterContext(
 			patch.object(setup, "_read_json", side_effect=lambda filename: self.legacy_defaults)
 		)
-		for template in ITEM_TAX_TEMPLATES:
+		for template in LEGACY_ITEM_TAX_TEMPLATES:
 			self.template(template["title"])
 		self.frappe.db.exists.side_effect = self.exists
 		self.frappe.db.get_value.side_effect = self.value

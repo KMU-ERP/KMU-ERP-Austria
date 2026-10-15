@@ -2,15 +2,18 @@
 
 DocType fields are read from the installed ERPNext sources, so these tests also
 run without a site. Only value formatting is replaced to avoid database-backed
-currency and date defaults; layout, visibility, tables and HTML are native.
+currency and date defaults; layout, visibility and editable HTML use the native
+Builder renderer.
 """
 
 import json
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe.model.base_document import BaseDocument
 from frappe.utils.jinja_globals import resolve_class
 from frappe.www.printview import get_visible_columns, make_layout
@@ -30,6 +33,9 @@ class RenderDocument(frappe._dict):
 
 	def set(self, fieldname, value):
 		self[fieldname] = value
+
+	def precision(self, *args):
+		return 2
 
 	def get_formatted(self, fieldname, *args, **kwargs):
 		value = self.get(fieldname)
@@ -56,9 +62,33 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 				"_": lambda value, **kwargs: value or "",
 				"resolve_class": resolve_class,
 				"get_visible_columns": get_visible_columns,
-				"frappe": SimpleNamespace(get_meta=cls.get_meta),
+				"json": SimpleNamespace(loads=json.loads, dumps=json.dumps),
+				"frappe": SimpleNamespace(
+					get_meta=cls.get_meta,
+					db=SimpleNamespace(get_value=cls.get_tax_template),
+					format_value=lambda value, field, doc: (
+						f"{float(value):.{field.get('precision', 2)}f} {doc.currency}"
+					),
+					render_template=lambda template, context: cls.environment.from_string(template).render(
+						context
+					),
+					utils=SimpleNamespace(
+						flt=partial(frappe.utils.flt, rounding_method="Commercial Rounding"),
+						cstr=frappe.utils.cstr,
+						cint=frappe.utils.cint,
+						fmt_money=lambda value, **kwargs: f"{value:.2f} {kwargs['currency']}",
+					),
+				),
 			}
 		)
+
+	@classmethod
+	def get_tax_template(cls, doctype, name, fieldname):
+		if (doctype, name, fieldname) != ("Print Format Field Template", "KMU Steuerübersicht", "template"):
+			raise AssertionError((doctype, name, fieldname))
+		return Path(
+			frappe.get_app_path("kmu_erp_austria", "templates", "print_formats", "kmu_tax_summary.html")
+		).read_text()
 
 	@classmethod
 	def get_meta(cls, doctype):
@@ -84,6 +114,9 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 			doctype=doctype,
 			name="TEST-2026-001",
 			meta=meta,
+			currency="EUR",
+			conversion_rate=1,
+			flags=frappe._dict(),
 			docstatus=1,
 			print_heading=None,
 			sub_heading="",
@@ -98,6 +131,7 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 			delivery_date="2026-10-16",
 			total=150.25,
 			net_total=150.25,
+			total_taxes_and_charges=27.55,
 			grand_total=177.80,
 			rounding_adjustment=0.20,
 			rounded_total=178.00,
@@ -115,8 +149,11 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 				"amount": 150.25,
 			},
 			"taxes": {
+				"name": "SALES-TAX-ROW",
 				"description": "Umsatzsteuer Österreich",
 				"account_head": "3500 - INTERNAL",
+				"charge_type": "On Net Total",
+				"rate": 20,
 				"tax_amount": 30.42,
 				"tax_amount_after_discount_amount": 27.55,
 			},
@@ -145,7 +182,7 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 			no_letterhead=True,
 		)
 
-	def test_all_requested_formats_use_only_native_builder_components(self):
+	def test_all_requested_formats_link_one_central_tax_template_from_native_builder(self):
 		self.assertEqual({spec["doc_type"] for spec in self.formats}, TARGET_DOCTYPES)
 		for spec in self.formats:
 			with self.subTest(doctype=spec["doc_type"]):
@@ -156,16 +193,24 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 				self.assertFalse(spec.get("raw_printing"))
 				self.assertFalse(spec.get("print_format_builder_beta"))
 				layout = json.loads(spec["format_data"])
-				self.assertNotIn("{{", spec["format_data"])
-				self.assertNotIn("{%", spec["format_data"])
+				html_fields = [row for row in layout if row.get("fieldtype") in {"HTML", "Custom HTML"}]
+				self.assertEqual(len(html_fields), 1)
+				self.assertIn("KMU_TAX_SUMMARY_LINK_V1", html_fields[0]["options"])
+				self.assertIn("Print Format Field Template", html_fields[0]["options"])
+				self.assertIn("KMU Steuerübersicht", html_fields[0]["options"])
+				self.assertLess(len(html_fields[0]["options"]), 350)
+				self.assertFalse(any(row.get("fieldname") == "taxes" for row in layout))
+				for fieldname in ("total_taxes_and_charges", "other_charges_calculation"):
+					self.assertFalse(any(row.get("fieldname") == fieldname for row in layout))
 				meta = self.get_meta(spec["doc_type"])
 				for row in layout:
+					if row in html_fields:
+						continue
 					if row.get("fieldtype") in {"Section Break", "Column Break"}:
 						self.assertFalse(row.get("options"))
 						continue
 					field = meta.get_field(row.get("fieldname"))
 					self.assertIsNotNone(field, row)
-					self.assertNotIn(row.get("fieldtype"), {"HTML", "Custom HTML"})
 					self.assertNotIn(field.fieldtype, {"HTML", "Custom HTML"})
 					if "fieldtype" in row:
 						self.assertEqual(row["fieldtype"], field.fieldtype)
@@ -174,11 +219,12 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 					for column in row.get("visible_columns", []):
 						child_field = self.get_meta(field.options).get_field(column.get("fieldname"))
 						self.assertIsNotNone(child_field, column)
-						self.assertNotIn(child_field.fieldtype, {"HTML", "Custom HTML"})
 						if "fieldtype" in column:
 							self.assertEqual(column["fieldtype"], child_field.fieldtype)
 						if "options" in column:
 							self.assertEqual(column["options"], child_field.options)
+				items = next(row for row in layout if row.get("fieldname") == "items")
+				self.assertFalse(any(col["fieldname"] == "item_tax_rate" for col in items["visible_columns"]))
 
 	def test_native_document_number_is_labeled_above_date_in_right_metadata_column(self):
 		labels = {
@@ -227,20 +273,24 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 					"terms",
 				):
 					self.assertIn(f'data-fieldname="{fieldname}"', html)
-				self.assertNotIn("3500 - INTERNAL", html)
+				self.assertNotIn("3500 - INTERNAL", BeautifulSoup(html, "html.parser").get_text())
 				self.assertNotIn("30.42", html)
 				self.assertEqual(html.count("TEST-2026-001"), 1)
 
-	def test_populated_rounding_fields_and_tax_breakdown_are_omitted(self):
+	def test_populated_rounding_fields_are_omitted_and_compact_tax_summary_is_visible(self):
 		for spec in self.formats:
 			with self.subTest(doctype=spec["doc_type"]):
 				html = self.render(spec, self.make_document(spec["doc_type"]))
-				for fieldname in ("rounded_total", "rounding_adjustment", "other_charges_calculation"):
+				for fieldname in ("rounded_total", "rounding_adjustment"):
 					self.assertNotIn(f'data-fieldname="{fieldname}"', html)
-				for text in ("178.00", "0.20", "Native Steueraufteilung", 'class="tax-break-up"'):
+				for text in ("178.00", "0.20"):
 					self.assertNotIn(text, html)
+				self.assertIn("kmu-tax-summary", html)
+				self.assertIn("Umsatzsteuer Österreich", html)
+				self.assertNotIn("Native Steueraufteilung", html)
+				self.assertNotIn('class="tax-break-up"', html)
 
-	def test_document_discount_remains_visible_with_a_native_tax_table(self):
+	def test_document_discount_remains_visible_with_the_linked_tax_summary(self):
 		for spec in self.formats:
 			with self.subTest(doctype=spec["doc_type"]):
 				doc = self.make_document(spec["doc_type"])
@@ -252,19 +302,25 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 				doc.discount_amount = 0
 				self.assertNotIn('data-fieldname="discount_amount"', self.render(spec, doc))
 
-	def test_native_tables_keep_discounted_taxes_and_payment_due_dates_and_amounts(self):
+	def test_linked_summary_keeps_discounted_taxes_and_native_payment_schedule(self):
 		for spec in self.formats:
 			with self.subTest(doctype=spec["doc_type"]):
 				doc = self.make_document(spec["doc_type"])
 				layout = {row.get("fieldname"): row for row in json.loads(spec["format_data"])}
-				for fieldname, expected_columns in (
-					("taxes", ["description", "tax_amount_after_discount_amount"]),
-					("payment_schedule", ["description", "due_date", "payment_amount"]),
-				):
-					field = SourceField(doc.meta.get_field(fieldname), **layout[fieldname])
-					columns = get_visible_columns(doc[fieldname], self.get_meta(field.options), field)
-					self.assertEqual([column.fieldname for column in columns], expected_columns)
-				self.assertIn("27.55", self.render(spec, doc))
+				field = SourceField(doc.meta.get_field("payment_schedule"), **layout["payment_schedule"])
+				columns = get_visible_columns(doc.payment_schedule, self.get_meta(field.options), field)
+				self.assertEqual(
+					[column.fieldname for column in columns], ["description", "due_date", "payment_amount"]
+				)
+				original_taxes = [dict(row) for row in doc.taxes]
+				html = self.render(spec, doc)
+				soup = BeautifulSoup(html, "html.parser")
+				summary = soup.select_one(".kmu-tax-summary")
+				self.assertIsNotNone(summary)
+				self.assertIn("27.55", summary.get_text())
+				self.assertNotIn("30.42", html)
+				self.assertEqual([dict(row) for row in doc.taxes], original_taxes)
+				self.assertNotIn("Native Steueraufteilung", html)
 
 	def test_empty_native_optional_fields_do_not_leave_payment_tax_or_terms_content(self):
 		for spec in self.formats:
@@ -273,6 +329,7 @@ class TestStandardPrintFormatBuilder(unittest.TestCase):
 				doc.update(
 					payment_schedule=[],
 					taxes=[],
+					total_taxes_and_charges=0,
 					other_charges_calculation="",
 					terms="",
 					rounded_total=0,

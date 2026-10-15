@@ -32,7 +32,12 @@ required_apps = ["erpnext"]
 
 # include js, css files in header of desk.html
 app_include_css = "/assets/kmu_erp_austria/css/bmd_export.css"
-app_include_js = "/assets/kmu_erp_austria/js/bmd_mapping_help.js"
+app_include_js = [
+	"/assets/kmu_erp_austria/js/bmd_mapping_help.js",
+	"/assets/kmu_erp_austria/js/bmd_desktop.js",
+]
+
+boot_session = "kmu_erp_austria.bmd_export.desktop.configure_bmd_navigation"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/kmu_erp_austria/css/kmu_erp_austria.css"
@@ -83,7 +88,7 @@ doctype_list_js = {
 # Svg Icons
 # ------------------
 # include app icons in desk
-# app_include_icons = "kmu_erp_austria/public/icons.svg"
+app_include_icons = "/assets/kmu_erp_austria/icons/bmd-icons.svg"
 
 # Home Pages
 # ----------
@@ -114,7 +119,7 @@ doctype_list_js = {
 # 	"filters": "kmu_erp_austria.utils.jinja_filters"
 # }
 
-# Prepare rate totals on a print copy, then use Frappe's standard Builder renderer.
+# Preserve print metadata and supplier part numbers with Frappe's native renderer.
 pdf_body_html = "kmu_erp_austria.setup.print_rendering.pdf_body_html"
 
 # Installation
@@ -178,6 +183,35 @@ after_migrate = [
 # Hook on document methods and events
 
 doc_events = {
+	"Accounts Settings": {
+		"validate": "kmu_erp_austria.setup.country_tax_rules.validate_item_tax_settings",
+	},
+	"Quotation": {"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"},
+	"Sales Order": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Delivery Note": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Sales Invoice": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Supplier Quotation": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Purchase Order": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Purchase Receipt": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"Purchase Invoice": {
+		"before_submit": "kmu_erp_austria.setup.country_tax_rules.validate_country_tax_selection"
+	},
+	"BMD Export Settings": {
+		"on_update": "kmu_erp_austria.bmd_export.desktop.sync_bmd_desktop_visibility",
+		"after_delete": "kmu_erp_austria.bmd_export.desktop.sync_bmd_desktop_visibility",
+	},
 	"Desktop Layout": {
 		"before_save": "kmu_erp_austria.bmd_export.desktop.enforce_bmd_desktop_layout_visibility"
 	},
@@ -224,9 +258,10 @@ extend_doctype_class = {
 # Overriding Methods
 # ------------------------------
 #
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "kmu_erp_austria.event.get_events"
-# }
+override_whitelisted_methods = {
+	"erpnext.accounts.party.set_taxes": "kmu_erp_austria.setup.native_tax_context.set_taxes",
+	"erpnext.accounts.party.get_party_details": "kmu_erp_austria.setup.native_tax_context.get_party_details",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

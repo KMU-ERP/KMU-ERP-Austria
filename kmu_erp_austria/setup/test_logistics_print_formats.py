@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,6 +33,9 @@ class RenderDocument(frappe._dict):
 	def set(self, fieldname, value):
 		self[fieldname] = value
 
+	def precision(self, *args):
+		return 2
+
 	def get_formatted(self, fieldname, *args, **kwargs):
 		value = self.get(fieldname)
 		if isinstance(value, float):
@@ -60,9 +64,33 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 				"_": lambda value, **kwargs: value or "",
 				"resolve_class": resolve_class,
 				"get_visible_columns": get_visible_columns,
-				"frappe": SimpleNamespace(get_meta=cls.get_meta),
+				"json": SimpleNamespace(loads=json.loads, dumps=json.dumps),
+				"frappe": SimpleNamespace(
+					get_meta=cls.get_meta,
+					db=SimpleNamespace(get_value=cls.get_tax_template),
+					format_value=lambda value, field, doc: (
+						f"{float(value):.{field.get('precision', 2)}f} {doc.currency}"
+					),
+					render_template=lambda template, context: cls.environment.from_string(template).render(
+						context
+					),
+					utils=SimpleNamespace(
+						flt=partial(frappe.utils.flt, rounding_method="Commercial Rounding"),
+						cstr=frappe.utils.cstr,
+						cint=frappe.utils.cint,
+						fmt_money=lambda value, **kwargs: f"{value:.2f} {kwargs['currency']}",
+					),
+				),
 			}
 		)
+
+	@classmethod
+	def get_tax_template(cls, doctype, name, fieldname):
+		if (doctype, name, fieldname) != ("Print Format Field Template", "KMU Steuerübersicht", "template"):
+			raise AssertionError((doctype, name, fieldname))
+		return Path(
+			frappe.get_app_path("kmu_erp_austria", "templates", "print_formats", "kmu_tax_summary.html")
+		).read_text()
 
 	@classmethod
 	def get_meta(cls, doctype):
@@ -91,6 +119,8 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 			doctype=doctype,
 			name="LOGISTIK-2026-001",
 			meta=meta,
+			currency="EUR",
+			conversion_rate=1,
 			docstatus=1,
 			print_heading=None,
 			sub_heading="",
@@ -162,13 +192,18 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 				RenderDocument(
 					idx=1,
 					meta=self.get_meta(meta.get_field("taxes").options),
+					name="PURCHASE-TAX-ROW",
 					description="Umsatzsteuer Österreich (20%)",
+					account_head="2500 - INTERNAL",
+					charge_type="On Net Total",
+					rate=20,
+					tax_amount=39.80,
 					tax_amount_after_discount_amount=39.80,
 				)
 			],
 			grand_total=238.80,
 			rounded_total=239.00,
-			other_charges_calculation="Verborgene Steueraufteilung",
+			other_charges_calculation='<div class="tax-break-up">Native Steueraufteilung</div>',
 		)
 		if doctype == "Delivery Note":
 			doc.update(
@@ -219,7 +254,7 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 			no_letterhead=True,
 		)
 
-	def test_requested_logistics_formats_are_native_and_use_real_document_fields(self):
+	def test_only_priced_logistics_formats_link_the_central_tax_summary(self):
 		self.assertEqual(set(self.formats), set(FORMAT_DOCTYPES))
 		for name, spec in self.formats.items():
 			with self.subTest(name=name):
@@ -230,10 +265,21 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 				self.assertFalse(spec.get("html"))
 				self.assertFalse(spec.get("raw_printing"))
 				self.assertFalse(spec.get("print_format_builder_beta"))
-				self.assertNotIn("{{", spec["format_data"])
-				self.assertNotIn("{%", spec["format_data"])
+				layout = json.loads(spec["format_data"])
+				html_fields = [row for row in layout if row.get("fieldtype") in {"HTML", "Custom HTML"}]
+				self.assertEqual(len(html_fields), int(spec["doc_type"] == "Purchase Order"))
+				for row in html_fields:
+					self.assertIn("KMU_TAX_SUMMARY_LINK_V1", row["options"])
+					self.assertIn("Print Format Field Template", row["options"])
+					self.assertIn("KMU Steuerübersicht", row["options"])
+					self.assertLess(len(row["options"]), 350)
+				self.assertFalse(any(row.get("fieldname") == "taxes" for row in layout))
+				for fieldname in ("total_taxes_and_charges", "other_charges_calculation"):
+					self.assertFalse(any(row.get("fieldname") == fieldname for row in layout))
 				meta = self.get_meta(spec["doc_type"])
-				for row in json.loads(spec["format_data"]):
+				for row in layout:
+					if row in html_fields:
+						continue
 					if row.get("fieldtype") in {"Section Break", "Column Break"}:
 						self.assertFalse(row.get("options"))
 						continue
@@ -243,10 +289,10 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 					field = meta.get_field(row.get("fieldname"))
 					self.assertIsNotNone(field, row)
 					self.assertNotIn(field.fieldtype, {"HTML", "Custom HTML", "Button"})
-					self.assertNotIn(row.get("fieldtype"), {"HTML", "Custom HTML"})
 					if "fieldtype" in row:
 						self.assertEqual(row["fieldtype"], field.fieldtype)
 					for column in row.get("visible_columns", []):
+						self.assertNotEqual(column["fieldname"], "item_tax_rate")
 						child_field = self.get_meta(field.options).get_field(column.get("fieldname"))
 						self.assertIsNotNone(child_field, column)
 						self.assertNotIn(child_field.fieldtype, {"HTML", "Custom HTML", "Button"})
@@ -273,7 +319,7 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 			"Ware trocken lagern.",
 		):
 			self.assertIn(value, html)
-		for value in ("1234.56", "2469.12", "199.00", "238.80", "239.00", "Verborgene Steueraufteilung"):
+		for value in ("1234.56", "2469.12", "199.00", "238.80", "239.00", "Native Steueraufteilung"):
 			self.assertNotIn(value, html)
 		for fieldname in ("net_total", "grand_total", "taxes", "rounded_total", "other_charges_calculation"):
 			self.assertNotIn(f'data-fieldname="{fieldname}"', html)
@@ -335,7 +381,8 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 		self.assertNotIn("1234.56", html)
 		self.assertNotIn("2469.12", html)
 		self.assertNotIn("239.00", html)
-		self.assertNotIn("Verborgene Steueraufteilung", html)
+		self.assertNotIn("Native Steueraufteilung", html)
+		self.assertIn("kmu-tax-summary", html)
 		self.assertIn("LIEF-4711", html)
 		self.assertNotIn("ART-001", html)
 		soup = BeautifulSoup(html, "html.parser")
@@ -364,6 +411,24 @@ class TestLogisticsPrintFormats(unittest.TestCase):
 			self.assertNotIn(value, html)
 		self.assertEqual(html.count("LOGISTIK-2026-001"), 1)
 		self.assertIn("Bestellnummer", html)
+
+	def test_purchase_order_linked_tax_summary_keeps_saved_amount_without_mutating_taxes(self):
+		for name, spec in self.formats.items():
+			if spec["doc_type"] != "Purchase Order":
+				continue
+			with self.subTest(name=name):
+				doc = self.make_document("Purchase Order")
+				doc.taxes[0].tax_amount = 50
+				doc.taxes[0].tax_amount_after_discount_amount = 39.8
+				original_taxes = [dict(row) for row in doc.taxes]
+				html = self.render(spec, doc)
+				summary = BeautifulSoup(html, "html.parser").select_one(".kmu-tax-summary")
+				self.assertIsNotNone(summary)
+				self.assertNotIn("Native Steueraufteilung", html)
+				self.assertIn("39.80", summary.get_text())
+				self.assertNotIn("50.00", summary.get_text())
+				self.assertNotIn("2500 - INTERNAL", summary.get_text())
+				self.assertEqual([dict(row) for row in doc.taxes], original_taxes)
 
 	def test_all_logistics_numbers_are_labeled_in_the_first_metadata_column_and_absent_from_heading(self):
 		for spec in self.formats.values():

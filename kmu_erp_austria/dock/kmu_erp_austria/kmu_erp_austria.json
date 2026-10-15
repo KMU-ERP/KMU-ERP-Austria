@@ -1,0 +1,17 @@
+{
+ "doctype": "Dock",
+ "name": "kmu_erp_austria",
+ "app": "kmu_erp_austria",
+ "standard": 1,
+ "user": "",
+ "mount_on": "erpnext",
+ "items": [
+  {
+   "link_type": "Sidebar",
+   "link_to": "BMD Export",
+   "title": "BMD",
+   "icon": "bmd-export-duotone",
+   "hidden": 0
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-"""Check complete business-case coverage and native selection of seeded group taxes."""
+"""Historical matrix fixtures remain readable for migrations into shared profiles."""
 
 import csv
 import json
@@ -38,6 +38,52 @@ SPECIAL_GROUPS = {
 	"Einkauf mit deutscher Vorsteuer 7%": {"DE Einkauf": "DE Einkauf 7%"},
 }
 
+# These are the old on-disk configuration's contracts, not the active setup.
+# Keep the historical fixtures explicit so migrations stay testable after the
+# public setup catalog moves to category-free country templates.
+LEGACY_SALES_TEMPLATES = tuple(
+	{
+		"title": category,
+		"tax_category": category,
+		"rates": tuple({"account_number": number} for number in CATEGORY_ACCOUNTS.get(category, ())),
+	}
+	for category in ("AT Verkauf", "DE OSS Verkauf", "EU Waren Verkauf", "EU Dienstleistung Verkauf")
+)
+LEGACY_PURCHASE_TEMPLATES = tuple(
+	{
+		"title": category,
+		"tax_category": category,
+		"rates": tuple({"account_number": number} for number in CATEGORY_ACCOUNTS[category]),
+	}
+	for category in (
+		"AT Einkauf",
+		"EU Waren Einkauf",
+		"EU Dienstleistung Einkauf",
+		"RC Einkauf",
+		"DE Einkauf",
+	)
+)
+LEGACY_TAX_CATEGORIES = tuple(
+	template["tax_category"] for template in (*LEGACY_SALES_TEMPLATES, *LEGACY_PURCHASE_TEMPLATES)
+)
+LEGACY_ITEM_TAX_TEMPLATES = tuple(  # noqa: RUF005 - legacy fixture plus explicit exemption
+	{
+		"title": f"{family} {str(rate).replace('.', ',')}%",
+		"rate": rate,
+		"account_numbers": CATEGORY_ACCOUNTS[category],
+	}
+	for category, family, rates in (
+		("AT Verkauf", "AT Verkauf", (20, 10, 13, 4.9)),
+		("AT Einkauf", "AT Einkauf", (20, 10, 13, 4.9)),
+		("EU Waren Einkauf", "EU Erwerb", (20, 10, 13, 4.9)),
+		("EU Dienstleistung Einkauf", "EU Dienstleistung Einkauf", (20, 10, 13)),
+		("RC Einkauf", "RC Einkauf", (20,)),
+		("DE OSS Verkauf", "DE OSS", (19, 7)),
+		("DE Einkauf", "DE Einkauf", (19, 7)),
+	)
+	for rate in rates
+) + ({"title": "AT Verkauf befreit", "rate": 0, "account_numbers": ("3500",)},)
+
 
 def chart_accounts(tree):
 	for _name, node in tree.items():
@@ -65,7 +111,7 @@ class MatrixDataTestCase(unittest.TestCase):
 			cls.columns = reader.fieldnames
 			cls.matrix = list(reader)
 		cls.defaults = {row["Item Group"]: row for row in cls.matrix}
-		cls.templates = {row["title"]: row for row in tax_templates.ITEM_TAX_TEMPLATES}
+		cls.templates = {row["title"]: row for row in LEGACY_ITEM_TAX_TEMPLATES}
 		cls.accounts = dict(
 			chart_accounts(json.loads((DATA_PATH / "at_standard_kontenplan.json").read_bytes())["tree"])
 		)
@@ -123,10 +169,10 @@ class TestCompleteItemGroupTaxMatrix(MatrixDataTestCase):
 
 	def test_all_assignments_use_correct_native_accounts_rates_and_document_categories(self):
 		self.assertEqual(set(item_group_defaults.TAX_CATEGORIES), set(CATEGORY_ACCOUNTS))
-		self.assertEqual(len(self.templates), len(tax_templates.ITEM_TAX_TEMPLATES))
+		self.assertEqual(len(self.templates), len(LEGACY_ITEM_TAX_TEMPLATES))
 		headers = {
 			template["tax_category"]: template
-			for template in (*tax_templates.AT_SALES_TEMPLATES, *tax_templates.AT_PURCHASE_TEMPLATES)
+			for template in (*LEGACY_SALES_TEMPLATES, *LEGACY_PURCHASE_TEMPLATES)
 		}
 		for row in self.matrix:
 			for category, title in self.assignments(row).items():
@@ -283,7 +329,7 @@ class TestNativeGroupMatrixRoundTrip(MatrixDataTestCase):
 			return doc.get(field) if doc else None
 
 		def exists(doctype, name):
-			return name in groups if doctype == "Item Group" else name in tax_templates.TAX_CATEGORIES
+			return name in groups if doctype == "Item Group" else name in LEGACY_TAX_CATEGORIES
 
 		with patch.object(item_group_defaults, "frappe") as framework:
 			framework.db.exists.side_effect = exists
@@ -314,9 +360,9 @@ class TestNativeGroupMatrixRoundTrip(MatrixDataTestCase):
 			patch.object(
 				get_item_details.frappe,
 				"get_cached_doc",
-				side_effect=lambda doctype, name: groups[name]
-				if doctype == "Item Group"
-				else templates[name],
+				side_effect=lambda doctype, name: (
+					groups[name] if doctype == "Item Group" else templates[name]
+				),
 			),
 			patch(
 				"frappe.utils.nestedset.get_ancestors_of",
@@ -327,7 +373,7 @@ class TestNativeGroupMatrixRoundTrip(MatrixDataTestCase):
 				if group["is_group"]:
 					continue
 				item = frappe._dict(item_group=name, taxes=[])
-				for category in tax_templates.TAX_CATEGORIES:
+				for category in LEGACY_TAX_CATEGORIES:
 					with self.subTest(group=name, category=category):
 						ctx = frappe._dict(company=company, tax_category=category, posting_date="2026-10-08")
 						selected = get_item_details.get_item_tax_template(ctx, item)

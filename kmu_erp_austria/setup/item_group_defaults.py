@@ -49,58 +49,18 @@ def _existing_item_group(name):
 
 
 def ensure_item_groups():
-	"""Create missing groups using Document/NestedSet APIs, preserving existing trees.
+	"""Compatibility entry point: create a neutral group, never tax classifications."""
+	from kmu_erp_austria.setup.simplified_tax_migration import ensure_neutral_item_group
 
-	The seeds live in data/, rather than fixtures/: Frappe imports every JSON file
-	in fixtures/ on migration, replacing existing child-table defaults and taxes.
-	"""
-	group_names = {}
-	root_groups = frappe.get_all("Item Group", fields=["name", "parent_item_group"])
-	root = next((group.name for group in root_groups if not group.parent_item_group), None)
-	if root:
-		group_names["All Item Groups"] = root
-
-	for spec in _read_json("item_groups.json"):
-		name = spec["item_group_name"]
-		parent = spec.get("parent_item_group") or ""
-		parent_name = group_names.get(parent) or _existing_item_group(parent) or parent
-		existing = group_names.get(name) or _existing_item_group(name)
-		if existing:
-			group_names[name] = existing
-			doc = frappe.get_doc("Item Group", existing)
-			modified = False
-			if spec["is_group"] and not doc.is_group:
-				doc.is_group = 1
-				modified = True
-			# The original seed classified restaurant services as Products.
-			if name == "Speisen in der Gastronomie" and doc.parent_item_group == group_names.get("Products"):
-				doc.parent_item_group = parent_name
-				modified = True
-			if modified:
-				doc.save(ignore_permissions=True)
-			continue
-
-		doc = frappe.get_doc(
-			{
-				"doctype": "Item Group",
-				"item_group_name": name,
-				"parent_item_group": parent_name,
-				"is_group": spec["is_group"],
-			}
-		)
-		doc.insert(ignore_permissions=True)
-		group_names[name] = doc.name
-	return group_names
+	name = ensure_neutral_item_group()
+	return {"Allgemein": name}
 
 
 def import_item_group_defaults(company=None):
-	"""Add defaults to Austrian companies; setup and migration own the transaction."""
-	ensure_item_groups()
-	companies = [company] if company else frappe.get_all("Company", pluck="name")
-	for company_name in companies:
-		if frappe.db.get_value("Company", company_name, "country") in {"Austria", "Österreich"}:
-			_assign_defaults(company_name)
-			migrate_legacy_item_taxes(company_name)
+	"""Compatibility entry point for the complete category-free tax migration."""
+	from kmu_erp_austria.setup.tax_setup import ensure_tax_configuration
+
+	return ensure_tax_configuration(company=company)
 
 
 def _assign_defaults(company):
