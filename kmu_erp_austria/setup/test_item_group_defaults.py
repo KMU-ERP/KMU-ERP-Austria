@@ -398,7 +398,9 @@ class TestItemGroupDefaultPreservation(unittest.TestCase):
 
 	def test_public_compatibility_setup_delegates_to_category_free_configuration(self):
 		with (
-			patch("kmu_erp_austria.setup.tax_setup.ensure_tax_configuration", return_value={"ready": True}) as configure,
+			patch(
+				"kmu_erp_austria.setup.tax_setup.ensure_tax_configuration", return_value={"ready": True}
+			) as configure,
 			patch.object(setup, "_assign_defaults") as assign,
 			patch.object(setup, "migrate_legacy_item_taxes") as migrate,
 		):
@@ -632,7 +634,10 @@ class TestItemGroupDefaultPreservation(unittest.TestCase):
 
 	def test_group_compatibility_setup_creates_only_neutral_group_without_reseeding_tax_groups(self):
 		with (
-			patch("kmu_erp_austria.setup.simplified_tax_migration.ensure_neutral_item_group", return_value="Allgemein") as neutral,
+			patch(
+				"kmu_erp_austria.setup.simplified_tax_migration.ensure_neutral_item_group",
+				return_value="Allgemein",
+			) as neutral,
 			patch.object(setup, "_read_json") as historical_manifest,
 		):
 			self.assertEqual(setup.ensure_item_groups(), {"Allgemein": "Allgemein"})

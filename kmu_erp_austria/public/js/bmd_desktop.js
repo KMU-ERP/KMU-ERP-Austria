@@ -7,8 +7,7 @@
 		icon?.link_type === "Workspace Sidebar" && icon.link_to === bmd_name;
 	const is_bmd_entry = (entry) =>
 		["Sidebar", "Workspace"].includes(entry?.link_type) && entry.link_to === bmd_name;
-	const is_quality = (entry) =>
-		["Quality", "Quality Management"].includes(entry?.link_to);
+	const is_quality = (entry) => ["Quality", "Quality Management"].includes(entry?.link_to);
 
 	// Early v16 reads this browser layout before boot icons; later versions migrate it to
 	// Desktop Layout. Keep the BMD entry in that copy consistent with the server's permissions.
@@ -28,7 +27,11 @@
 			const quality_icon = layout.find(is_quality);
 			const permitted = permitted_icon && { ...permitted_icon };
 			// The native grid sorts by idx. Its cached Quality position can differ from boot.
-			if (permitted && quality_icon?.idx != null && Number.isFinite(Number(quality_icon.idx))) {
+			if (
+				permitted &&
+				quality_icon?.idx != null &&
+				Number.isFinite(Number(quality_icon.idx))
+			) {
 				permitted.idx = Number(quality_icon.idx) + 0.1;
 			}
 			let found = false;
@@ -36,7 +39,13 @@
 				if (!is_bmd_icon(icon)) return [icon];
 				if (!permitted || found) return [];
 				found = true;
-				return [{ ...icon, ...permitted, hidden: boot.bmd_export_on_desk ? permitted.hidden : 1 }];
+				return [
+					{
+						...icon,
+						...permitted,
+						hidden: boot.bmd_export_on_desk ? permitted.hidden : 1,
+					},
+				];
 			});
 			if (!found && permitted && boot.bmd_export_on_desk && !Number(permitted.hidden)) {
 				const quality = updated.findIndex(is_quality);
@@ -64,7 +73,10 @@
 	}
 
 	const sidebar = frappe.ui?.Sidebar?.prototype;
-	if (typeof sidebar?.refresh_dock === "function" && !sidebar.refresh_dock.__bmd_export_navigation) {
+	if (
+		typeof sidebar?.refresh_dock === "function" &&
+		!sidebar.refresh_dock.__bmd_export_navigation
+	) {
 		const refresh_dock = sidebar.refresh_dock;
 		const wrapped = function (...args) {
 			const app = (boot.app_data || []).find((entry) => entry.app_name === "erpnext");
