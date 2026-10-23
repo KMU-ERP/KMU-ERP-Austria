@@ -131,12 +131,15 @@ class TestNativePrintRendering(unittest.TestCase):
 			)
 			for doctype, definitions in fields.items()
 		}
-		self.addCleanup(patch.stopall)
 		# Keep fixture columns independent of documents loaded by earlier tests.
-		self.enterContext(patch.object(frappe.local, "valid_columns", new={}, create=True))
-		patch.object(frappe, "get_meta", side_effect=self.metadata.__getitem__).start()
+		# Frappe Local stores attributes in a ContextVar, so patch.object cannot
+		# reliably restore them through normal instance-attribute introspection.
+		original_columns = getattr(frappe.local, "valid_columns", {})
+		self.addCleanup(setattr, frappe.local, "valid_columns", original_columns)
+		frappe.local.valid_columns = {}
+		self.enterContext(patch.object(frappe, "get_meta", side_effect=self.metadata.__getitem__))
 		# BaseDocument may be an alias; patch the implementation's globals.
-		patch(f"{BaseDocument.__module__}.get_controller", return_value=RenderDocument).start()
+		self.enterContext(patch(f"{BaseDocument.__module__}.get_controller", return_value=RenderDocument))
 		self.doc = RenderDocument(
 			{
 				"doctype": "Sales Invoice",
