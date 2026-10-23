@@ -13,12 +13,20 @@ from kmu_erp_austria.bmd_export import setup
 class TestBMDSetupHooks(unittest.TestCase):
 	def setUp(self):
 		self.enterContext(patch.object(frappe, "db", new=Mock()))
-		self.enterContext(patch.object(
-			frappe, "local", new=SimpleNamespace(flags=frappe._dict(in_install=True, in_uninstall=False)),
-		))
-		self.print_formats = self.enterContext(patch("kmu_erp_austria.setup.print_formats.ensure_print_formats"))
+		self.enterContext(
+			patch.object(
+				frappe,
+				"local",
+				new=SimpleNamespace(flags=frappe._dict(in_install=True, in_uninstall=False)),
+			)
+		)
+		self.print_formats = self.enterContext(
+			patch("kmu_erp_austria.setup.print_formats.ensure_print_formats")
+		)
 		self.print_alias = self.enterContext(patch.object(install, "ensure_print_formats"))
-		self.address_templates = self.enterContext(patch("kmu_erp_austria.setup.address_templates.ensure_address_templates"))
+		self.address_templates = self.enterContext(
+			patch("kmu_erp_austria.setup.address_templates.ensure_address_templates")
+		)
 		self.address_alias = self.enterContext(patch.object(install, "ensure_address_templates"))
 		self.letter_heads = self.enterContext(patch.object(install, "import_letter_head"))
 
@@ -29,8 +37,12 @@ class TestBMDSetupHooks(unittest.TestCase):
 			patch.object(setup, "ensure_bmd_tax_codes"),
 			patch.object(setup, "ensure_standard_profile"),
 			patch.object(setup, "ensure_purchase_voucher_field") as ensure_voucher,
-			patch("kmu_erp_austria.bmd_export.services.account_suggestion_sources.ensure_account_suggestion_sources") as ensure_sources,
-			patch("kmu_erp_austria.bmd_export.services.account_suggestions.ensure_account_suggestion_rules") as ensure_rules,
+			patch(
+				"kmu_erp_austria.bmd_export.services.account_suggestion_sources.ensure_account_suggestion_sources"
+			) as ensure_sources,
+			patch(
+				"kmu_erp_austria.bmd_export.services.account_suggestions.ensure_account_suggestion_rules"
+			) as ensure_rules,
 		):
 			setup.ensure_bmd_export_defaults()
 		ensure_sources.assert_called_once_with()
@@ -144,18 +156,30 @@ class TestPurchaseVoucherField(unittest.TestCase):
 			patch.object(frappe, "delete_doc") as delete,
 		):
 			db.get_value.side_effect = ["Purchase Invoice-custom_kmu_voucher", None]
-			self.assertEqual(hooks.doc_events["Module Def"]["on_trash"],
-				"kmu_erp_austria.bmd_export.setup.remove_purchase_voucher_field")
+			self.assertEqual(
+				hooks.doc_events["Module Def"]["on_trash"],
+				"kmu_erp_austria.bmd_export.setup.remove_purchase_voucher_field",
+			)
 			callback = setup.remove_purchase_voucher_field
 			callback(SimpleNamespace(name="Other Module"))
 			db.get_value.assert_not_called()
 			callback(SimpleNamespace(name="BMD Export"))
 			callback(SimpleNamespace(name="BMD Export"))
-			self.assertEqual(db.get_value.call_args.args, ("Custom Field", {
-				"dt": "Purchase Invoice", "fieldname": "custom_kmu_voucher", "module": "BMD Export",
-			}))
+			self.assertEqual(
+				db.get_value.call_args.args,
+				(
+					"Custom Field",
+					{
+						"dt": "Purchase Invoice",
+						"fieldname": "custom_kmu_voucher",
+						"module": "BMD Export",
+					},
+				),
+			)
 			delete.assert_called_once_with(
-				"Custom Field", "Purchase Invoice-custom_kmu_voucher", ignore_permissions=True,
+				"Custom Field",
+				"Purchase Invoice-custom_kmu_voucher",
+				ignore_permissions=True,
 			)
 
 
@@ -181,13 +205,18 @@ class TestBMDStandardProfile(unittest.TestCase):
 	def test_legacy_app_standard_profile_gets_decimal_comma(self):
 		self.db.exists.return_value = True
 		self.db.get_value.return_value = SimpleNamespace(
-			is_standard=1, delimiter=";", decimal_separator=".",
+			is_standard=1,
+			delimiter=";",
+			decimal_separator=".",
 		)
 
 		setup.ensure_standard_profile()
 
 		self.db.set_value.assert_called_once_with(
-			"BMD Export Profile", setup.STANDARD_PROFILE, "decimal_separator", ",",
+			"BMD Export Profile",
+			setup.STANDARD_PROFILE,
+			"decimal_separator",
+			",",
 		)
 		self.get_doc.assert_not_called()
 
@@ -197,10 +226,14 @@ class TestBMDStandardProfile(unittest.TestCase):
 			(1, ",", "."),
 			(1, ";", ","),
 		):
-			with self.subTest(is_standard=is_standard, delimiter=delimiter, decimal_separator=decimal_separator):
+			with self.subTest(
+				is_standard=is_standard, delimiter=delimiter, decimal_separator=decimal_separator
+			):
 				self.db.exists.return_value = True
 				self.db.get_value.return_value = SimpleNamespace(
-					is_standard=is_standard, delimiter=delimiter, decimal_separator=decimal_separator,
+					is_standard=is_standard,
+					delimiter=delimiter,
+					decimal_separator=decimal_separator,
 				)
 
 				setup.ensure_standard_profile()

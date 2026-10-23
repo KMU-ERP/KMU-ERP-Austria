@@ -7,10 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import frappe
-
-from kmu_erp_austria.bmd_export.doctype.bmd_export_settings.bmd_export_settings import BMDExportSettings
 from bs4 import BeautifulSoup
 
+from kmu_erp_austria.bmd_export.doctype.bmd_export_settings.bmd_export_settings import BMDExportSettings
 from kmu_erp_austria.bmd_export.services import documents, naming
 from kmu_erp_austria.bmd_export.services.documents import DocumentValidationError, collect_attachments
 from kmu_erp_austria.bmd_export.services.models import NormalizedInvoice
@@ -77,13 +76,20 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 	def collect(self, invoice, settings, files=None, used_names=None):
 		files = files if files is not None else [self.file()]
 		with (
-			patch.object(frappe, "get_list", side_effect=lambda doctype, filters, **kwargs: [
-				SimpleNamespace(name=file.name) for file in files
-				if "file_url" not in filters or file.file_url == filters["file_url"]
-			]),
-			patch.object(frappe, "get_doc", side_effect=lambda doctype, name: next(
-				file for file in files if file.name == name
-			)),
+			patch.object(
+				frappe,
+				"get_list",
+				side_effect=lambda doctype, filters, **kwargs: [
+					SimpleNamespace(name=file.name)
+					for file in files
+					if "file_url" not in filters or file.file_url == filters["file_url"]
+				],
+			),
+			patch.object(
+				frappe,
+				"get_doc",
+				side_effect=lambda doctype, name: next(file for file in files if file.name == name),
+			),
 		):
 			return collect_attachments(
 				invoice, settings, "utf-8-sig", ";", used_names if used_names is not None else set()
@@ -136,12 +142,15 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 			patch.object(frappe, "get_doc", return_value=self.file()),
 		):
 			documents._source_attachments(invoice)
-		self.assertEqual(get_list.call_args.kwargs["filters"], {
-			"attached_to_doctype": "Purchase Invoice",
-			"attached_to_name": invoice.name,
-			"is_folder": 0,
-			"file_url": invoice.custom_kmu_voucher,
-		})
+		self.assertEqual(
+			get_list.call_args.kwargs["filters"],
+			{
+				"attached_to_doctype": "Purchase Invoice",
+				"attached_to_name": invoice.name,
+				"is_folder": 0,
+				"file_url": invoice.custom_kmu_voucher,
+			},
+		)
 
 	def test_blank_purchase_voucher_never_falls_back_to_other_attachments(self):
 		invoice = self.invoice(custom_kmu_voucher=None)
@@ -180,9 +189,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 			patch.object(frappe, "get_hooks", return_value=[]),
 		):
 			sales = self.collect(self.invoice("Sales Invoice"), settings, files=[])
-		get_print.assert_called_once_with(
-			"Sales Invoice", "ACC-SINV-2026-00001", print_format="Sales Print"
-		)
+		get_print.assert_called_once_with("Sales Invoice", "ACC-SINV-2026-00001", print_format="Sales Print")
 		self.assertEqual(sales[0].export_name, "AR-ACC-SINV-2026-00001.pdf")
 		self.assertEqual(sales[0].content, b"%PDF-generated")
 
@@ -213,7 +220,9 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		):
 			self.collect(self.invoice("Sales Invoice"), self.settings(generate_sales_invoice_pdf=1), files=[])
 		self.assertEqual(raised.exception.code, "PDF_IMAGE_UNAVAILABLE")
-		self.assertEqual(raised.exception.context, {"image": "/private/files/logo.png", "print_format": "Sales Print"})
+		self.assertEqual(
+			raised.exception.context, {"image": "/private/files/logo.png", "print_format": "Sales Print"}
+		)
 		get_pdf.assert_not_called()
 
 	def test_external_private_image_is_not_replaced_by_a_local_file(self):
@@ -223,7 +232,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 			patch.object(documents, "find_file_by_url") as find_file,
 		):
 			result = documents._inline_private_print_images(html)
-		self.assertIn('https://other.example/private/files/logo.png', result)
+		self.assertIn("https://other.example/private/files/logo.png", result)
 		find_file.assert_not_called()
 
 	def test_pdf_engine_failure_preserves_print_format_context(self):
@@ -247,7 +256,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		):
 			result = documents._print_pdf(self.invoice("Sales Invoice"), "Sales Print")
 		self.assertEqual(result, b"%PDF-custom")
-		self.assertIn('data:image/png;base64,', call.call_args.kwargs["html"])
+		self.assertIn("data:image/png;base64,", call.call_args.kwargs["html"])
 		self.assertEqual(call.call_args.kwargs["pdf_generator"], "chrome")
 		get_hooks.assert_called_once_with("pdf_generator")
 		get_pdf.assert_not_called()
@@ -255,7 +264,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 	def test_standard_pdf_generator_runs_on_print_pdf_hooks(self):
 		with (
 			patch.dict(frappe.local.form_dict, {"pdf_generator": "wkhtmltopdf"}),
-			patch.object(frappe, "get_print", return_value='<html><body>Invoice</body></html>'),
+			patch.object(frappe, "get_print", return_value="<html><body>Invoice</body></html>"),
 			patch.object(documents, "get_url", return_value="https://erp.example"),
 			patch.object(frappe, "get_hooks", return_value=["test.on_print_pdf"]),
 			patch.object(frappe, "call") as call,
@@ -263,7 +272,12 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		):
 			result = documents._print_pdf(self.invoice("Sales Invoice"), "Sales Print")
 		self.assertEqual(result, b"%PDF-standard")
-		call.assert_called_once_with("test.on_print_pdf", doctype="Sales Invoice", name="ACC-SINV-2026-00001", print_format="Sales Print")
+		call.assert_called_once_with(
+			"test.on_print_pdf",
+			doctype="Sales Invoice",
+			name="ACC-SINV-2026-00001",
+			print_format="Sales Print",
+		)
 
 	def test_purchase_template_uses_same_strict_sandbox(self):
 		for template in ("{{ unknown_value }}", "{{ party_name.__class__ }}"):
@@ -306,8 +320,12 @@ class TestBMDSettingsDocumentTemplates(unittest.TestCase):
 			with (
 				self.subTest(template=template),
 				patch.object(frappe, "db", new=Mock(exists=Mock(return_value=False))),
-				patch.object(frappe, "get_doc", return_value=SimpleNamespace(is_active=1, encoding="utf-8-sig")),
-				patch("kmu_erp_austria.bmd_export.doctype.bmd_export_settings.bmd_export_settings.validate_party_numbering_settings"),
+				patch.object(
+					frappe, "get_doc", return_value=SimpleNamespace(is_active=1, encoding="utf-8-sig")
+				),
+				patch(
+					"kmu_erp_austria.bmd_export.doctype.bmd_export_settings.bmd_export_settings.validate_party_numbering_settings"
+				),
 			):
 				self.settings(template).validate()
 

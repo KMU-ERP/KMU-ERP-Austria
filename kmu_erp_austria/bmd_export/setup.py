@@ -9,35 +9,42 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_COLUMNS
 
-
 ROLES = ("BMD Export User", "BMD Export Manager")
 STANDARD_PROFILE = "BMD NTCS Standard"
 
 
 def ensure_purchase_voucher_field() -> None:
 	"""Install the module-owned upload field on new and existing sites."""
-	create_custom_fields({
-		"Purchase Invoice": [{
-			"fieldname": "custom_kmu_voucher",
-			"label": "BMD Voucher",
-			"fieldtype": "Attach",
-			"insert_after": "bill_no",
-			"module": "BMD Export",
-			"allow_on_submit": 1,
-			"description": "Upload or select the supplier voucher to include in the BMD export.",
-		}],
-	}, update=False)
+	create_custom_fields(
+		{
+			"Purchase Invoice": [
+				{
+					"fieldname": "custom_kmu_voucher",
+					"label": "BMD Voucher",
+					"fieldtype": "Attach",
+					"insert_after": "bill_no",
+					"module": "BMD Export",
+					"allow_on_submit": 1,
+					"description": "Upload or select the supplier voucher to include in the BMD export.",
+				}
+			],
+		},
+		update=False,
+	)
 
 
 def remove_purchase_voucher_field(doc, method=None) -> None:
 	"""Clean up the owned field when BMD Export is deleted directly."""
 	if doc.name != "BMD Export":
 		return
-	name = frappe.db.get_value("Custom Field", {
-		"dt": "Purchase Invoice",
-		"fieldname": "custom_kmu_voucher",
-		"module": "BMD Export",
-	})
+	name = frappe.db.get_value(
+		"Custom Field",
+		{
+			"dt": "Purchase Invoice",
+			"fieldname": "custom_kmu_voucher",
+			"module": "BMD Export",
+		},
+	)
 	if name:
 		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
 
@@ -55,15 +62,19 @@ def ensure_bmd_tax_codes() -> None:
 			codes.setdefault(code, _("Previously used BMD tax code"))
 	for code, description in codes.items():
 		if not frappe.db.exists("BMD Tax Code", code):
-			frappe.get_doc({"doctype": "BMD Tax Code", "tax_code": code, "description": description}).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "BMD Tax Code", "tax_code": code, "description": description}).insert(
+				ignore_permissions=True
+			)
 
 
 def ensure_standard_profile() -> None:
 	"""Maintain the app-owned profile; leave customer profiles untouched."""
 	if frappe.db.exists("BMD Export Profile", STANDARD_PROFILE):
 		profile = frappe.db.get_value(
-			"BMD Export Profile", STANDARD_PROFILE,
-			["is_standard", "delimiter", "decimal_separator"], as_dict=True,
+			"BMD Export Profile",
+			STANDARD_PROFILE,
+			["is_standard", "delimiter", "decimal_separator"],
+			as_dict=True,
 		)
 		if profile and profile.is_standard and profile.delimiter == ";" and profile.decimal_separator == ".":
 			# German Excel interprets positive taxes such as 3.98 as dates. BMD's
@@ -98,8 +109,10 @@ def ensure_bmd_export_defaults() -> None:
 	ensure_bmd_tax_codes()
 	ensure_standard_profile()
 
+	from kmu_erp_austria.bmd_export.services.account_suggestion_sources import (
+		ensure_account_suggestion_sources,
+	)
 	from kmu_erp_austria.bmd_export.services.account_suggestions import ensure_account_suggestion_rules
-	from kmu_erp_austria.bmd_export.services.account_suggestion_sources import ensure_account_suggestion_sources
 
 	ensure_account_suggestion_sources()
 	for company in frappe.get_all("Company", pluck="name"):

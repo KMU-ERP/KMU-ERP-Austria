@@ -77,7 +77,9 @@ def _source_attachments(invoice: NormalizedInvoice):
 		if not rows:
 			raise DocumentValidationError(
 				"VOUCHER_UNAVAILABLE",
-				_("The BMD Voucher for Purchase Invoice {0} must be an accessible file attached to this invoice.").format(invoice.name),
+				_(
+					"The BMD Voucher for Purchase Invoice {0} must be an accessible file attached to this invoice."
+				).format(invoice.name),
 				{"voucher": invoice.custom_kmu_voucher},
 			)
 		# Multiple File records can reference the same URL. Export the selected file once.
