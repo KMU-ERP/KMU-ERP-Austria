@@ -5,9 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import frappe
-from frappe.model.document import _get_extended_class
-
 from erpnext.setup.doctype.company.company import Company
+from frappe.model.document import _get_extended_class
 
 from kmu_erp_austria.setup import company
 
@@ -15,18 +14,30 @@ from kmu_erp_austria.setup import company
 class TestCompanyTaxSetup(unittest.TestCase):
 	def setUp(self):
 		self.provision = self.enterContext(patch.object(company, "ensure_tax_configuration"))
-		self.native_setup = self.enterContext(patch(
-			"erpnext.setup.doctype.company.company.setup_taxes_and_charges"
-		))
+		self.native_setup = self.enterContext(
+			patch("erpnext.setup.doctype.company.company.setup_taxes_and_charges")
+		)
 		self.database = Mock()
 		self.enterContext(patch("frappe.db", self.database))
-		with patch("frappe.get_hooks", return_value={
-			"Company": ["kmu_erp_austria.setup.company.CompanyTaxSetupMixin"],
-		}), patch("frappe.get_attr", return_value=company.CompanyTaxSetupMixin):
+		with (
+			patch(
+				"frappe.get_hooks",
+				return_value={
+					"Company": ["kmu_erp_austria.setup.company.CompanyTaxSetupMixin"],
+				},
+			),
+			patch("frappe.get_attr", return_value=company.CompanyTaxSetupMixin),
+		):
 			self.extended_company = _get_extended_class(Company, "Company")
 
-	def doc(self, *, country="Austria", chart=company.KMU_CHART_OF_ACCOUNTS,
-		based_on="Standard Template", existing_company=None):
+	def doc(
+		self,
+		*,
+		country="Austria",
+		chart=company.KMU_CHART_OF_ACCOUNTS,
+		based_on="Standard Template",
+		existing_company=None,
+	):
 		# Avoid loading DocType metadata: this method uses only persisted fields.
 		doc = object.__new__(self.extended_company)
 		doc.name = "Example Company"
@@ -101,24 +112,38 @@ class TestCompanyTaxSetup(unittest.TestCase):
 		doc.default_cash_account = None
 		doc.default_currency = None
 		operations = Mock()
-		for method in ("create_default_accounts", "create_default_warehouses", "create_default_cost_center", "set_default_accounts"):
+		for method in (
+			"create_default_accounts",
+			"create_default_warehouses",
+			"create_default_cost_center",
+			"set_default_accounts",
+		):
 			setattr(doc, method, Mock())
 			operations.attach_mock(getattr(doc, method), method)
 		operations.attach_mock(self.provision, "ensure_tax_configuration")
-		with patch("erpnext.setup.doctype.company.company.frappe") as native_frappe, \
-			patch("erpnext.setup.doctype.company.company.NestedSet.on_update"), \
-			patch("erpnext.setup.doctype.company.company.sync_financial_report_templates"), \
-			patch("erpnext.setup.doctype.company.company.install_country_fixtures"):
+		with (
+			patch("erpnext.setup.doctype.company.company.frappe") as native_frappe,
+			patch("erpnext.setup.doctype.company.company.NestedSet.on_update"),
+			patch("erpnext.setup.doctype.company.company.sync_financial_report_templates"),
+			patch("erpnext.setup.doctype.company.company.install_country_fixtures"),
+		):
 			native_frappe.local = SimpleNamespace(flags=frappe._dict(ignore_chart_of_accounts=False))
 			native_frappe.flags = frappe._dict(country_change=False, parent_company_changed=False)
 			native_frappe.db.sql.return_value = []
-			native_frappe.db.get_value.side_effect = lambda doctype, *args: None if doctype == "Cost Center" else "Existing Department"
+			native_frappe.db.get_value.side_effect = (
+				lambda doctype, *args: None if doctype == "Cost Center" else "Existing Department"
+			)
 			doc.on_update()
-		self.assertEqual(operations.mock_calls, [
-			call.create_default_accounts(), call.create_default_warehouses(),
-			call.create_default_cost_center(), call.ensure_tax_configuration(company=doc.name),
-			call.set_default_accounts(),
-		])
+		self.assertEqual(
+			operations.mock_calls,
+			[
+				call.create_default_accounts(),
+				call.create_default_warehouses(),
+				call.create_default_cost_center(),
+				call.ensure_tax_configuration(company=doc.name),
+				call.set_default_accounts(),
+			],
+		)
 		self.native_setup.assert_not_called()
 
 	def test_extended_method_remains_whitelisted_for_native_company_form_requests(self):
