@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import frappe
-from frappe.model.base_document import _get_extended_class
+from frappe.model.document import _get_extended_class
 
 from erpnext.setup.doctype.company.company import Company
 
