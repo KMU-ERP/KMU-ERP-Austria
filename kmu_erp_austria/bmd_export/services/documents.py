@@ -57,17 +57,31 @@ def _extension_matches_mime(extension: str, mime_type: str) -> bool:
 
 
 def _source_attachments(invoice: NormalizedInvoice):
+	filters = {
+		"attached_to_doctype": invoice.doctype,
+		"attached_to_name": invoice.name,
+		"is_folder": 0,
+	}
+	if invoice.doctype == "Purchase Invoice":
+		if not invoice.custom_kmu_voucher:
+			return []
+		filters["file_url"] = invoice.custom_kmu_voucher
 	rows = frappe.get_list(
 		"File",
-		filters={
-			"attached_to_doctype": invoice.doctype,
-			"attached_to_name": invoice.name,
-			"is_folder": 0,
-		},
+		filters=filters,
 		fields=["name", "file_name", "file_url", "file_size", "is_private", "creation"],
 		order_by="creation asc, name asc",
 		limit_page_length=0,
 	)
+	if invoice.doctype == "Purchase Invoice":
+		if not rows:
+			raise DocumentValidationError(
+				"VOUCHER_UNAVAILABLE",
+				_("The BMD Voucher for Purchase Invoice {0} must be an accessible file attached to this invoice.").format(invoice.name),
+				{"voucher": invoice.custom_kmu_voucher},
+			)
+		# Multiple File records can reference the same URL. Export the selected file once.
+		rows = rows[:1]
 	return [frappe.get_doc("File", row.name) for row in rows]
 
 
@@ -215,9 +229,14 @@ def collect_attachments(
 		else settings.require_purchase_attachment
 	)
 	if required and not sources:
+		message = (
+			_("Purchase Invoice {0} requires a file in BMD Voucher.").format(invoice.name)
+			if invoice.doctype == "Purchase Invoice"
+			else _("{0} {1} requires an attachment.").format(_(invoice.doctype), invoice.name)
+		)
 		raise DocumentValidationError(
 			"ATTACHMENT_REQUIRED",
-			_("{0} {1} requires an attachment.").format(_(invoice.doctype), invoice.name),
+			message,
 		)
 
 	allowed_extensions = settings.normalized_extensions

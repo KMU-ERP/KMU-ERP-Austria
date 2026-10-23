@@ -46,6 +46,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 			"modified": "2026-10-06 10:00:00",
 			"remarks": "",
 			"items": (),
+			"custom_kmu_voucher": "/private/files/scan.pdf" if doctype == "Purchase Invoice" else None,
 		}
 		return NormalizedInvoice(**(values | overrides))
 
@@ -68,6 +69,7 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		return SimpleNamespace(
 			name=name,
 			file_name=filename,
+			file_url=f"/private/files/{filename}",
 			has_permission=Mock(return_value=True),
 			get_content=Mock(return_value=content),
 		)
@@ -75,8 +77,13 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 	def collect(self, invoice, settings, files=None, used_names=None):
 		files = files if files is not None else [self.file()]
 		with (
-			patch.object(frappe, "get_list", return_value=[SimpleNamespace(name=file.name) for file in files]),
-			patch.object(frappe, "get_doc", side_effect=files),
+			patch.object(frappe, "get_list", side_effect=lambda doctype, filters, **kwargs: [
+				SimpleNamespace(name=file.name) for file in files
+				if "file_url" not in filters or file.file_url == filters["file_url"]
+			]),
+			patch.object(frappe, "get_doc", side_effect=lambda doctype, name: next(
+				file for file in files if file.name == name
+			)),
 		):
 			return collect_attachments(
 				invoice, settings, "utf-8-sig", ";", used_names if used_names is not None else set()
@@ -109,17 +116,60 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		purchase = self.collect(self.invoice(), settings)
 		self.assertEqual(purchase[0].export_name, "ER-ACC-PINV-2026-00001.pdf")
 
-	def test_multiple_purchase_attachments_and_collisions_keep_contents(self):
+	def test_only_selected_purchase_voucher_is_exported_and_collisions_keep_content(self):
 		files = [self.file(), self.file("FILE-2", "other.pdf", b"%PDF-second")]
 		used_names = {"er-re-2026-0042-supplier ag.pdf"}
 		purchase = self.collect(self.invoice(), self.settings(), files, used_names)
 		self.assertEqual(
 			[item.export_name for item in purchase],
-			["ER-RE-2026-0042-Supplier AG_02.pdf", "ER-RE-2026-0042-Supplier AG_03.pdf"],
+			["ER-RE-2026-0042-Supplier AG_02.pdf"],
 		)
-		self.assertEqual([item.content for item in purchase], [b"%PDF-original", b"%PDF-second"])
-		self.assertEqual([item.source_file for item in purchase], ["FILE-1", "FILE-2"])
+		self.assertEqual([item.content for item in purchase], [b"%PDF-original"])
+		self.assertEqual([item.source_file for item in purchase], ["FILE-1"])
+		files[1].get_content.assert_not_called()
 		self.assertEqual([file.file_name for file in files], ["scan.pdf", "other.pdf"])
+
+	def test_purchase_voucher_lookup_is_scoped_to_selected_url_and_invoice(self):
+		invoice = self.invoice()
+		with (
+			patch.object(frappe, "get_list", return_value=[SimpleNamespace(name="FILE-1")]) as get_list,
+			patch.object(frappe, "get_doc", return_value=self.file()),
+		):
+			documents._source_attachments(invoice)
+		self.assertEqual(get_list.call_args.kwargs["filters"], {
+			"attached_to_doctype": "Purchase Invoice",
+			"attached_to_name": invoice.name,
+			"is_folder": 0,
+			"file_url": invoice.custom_kmu_voucher,
+		})
+
+	def test_blank_purchase_voucher_never_falls_back_to_other_attachments(self):
+		invoice = self.invoice(custom_kmu_voucher=None)
+		with self.assertRaises(DocumentValidationError) as raised:
+			self.collect(invoice, self.settings())
+		self.assertEqual(raised.exception.code, "ATTACHMENT_REQUIRED")
+		self.assertEqual(self.collect(invoice, self.settings(require_purchase_attachment=0)), [])
+
+	def test_missing_selected_voucher_is_rejected_even_when_optional(self):
+		for required in (0, 1):
+			with self.subTest(required=required), self.assertRaises(DocumentValidationError) as raised:
+				self.collect(self.invoice(), self.settings(require_purchase_attachment=required), files=[])
+			self.assertEqual(raised.exception.code, "VOUCHER_UNAVAILABLE")
+
+	def test_duplicate_file_records_export_selected_voucher_once(self):
+		result = self.collect(self.invoice(), self.settings(), [self.file(), self.file("FILE-2")])
+		self.assertEqual(len(result), 1)
+
+	def test_selected_voucher_requires_read_permission(self):
+		file = self.file()
+		file.has_permission.return_value = False
+		with self.assertRaises(frappe.PermissionError):
+			self.collect(self.invoice(), self.settings(), [file])
+
+	def test_sales_still_exports_all_attachments(self):
+		files = [self.file(), self.file("FILE-2", "other.pdf", b"%PDF-second")]
+		result = self.collect(self.invoice("Sales Invoice"), self.settings(), files)
+		self.assertEqual([item.source_file for item in result], ["FILE-1", "FILE-2"])
 
 	def test_generated_sales_pdf_uses_existing_sales_template(self):
 		settings = self.settings(generate_sales_invoice_pdf=1)

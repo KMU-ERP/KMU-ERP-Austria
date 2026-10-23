@@ -183,6 +183,9 @@ after_migrate = [
 # Hook on document methods and events
 
 doc_events = {
+	"Module Def": {
+		"on_trash": "kmu_erp_austria.bmd_export.setup.remove_purchase_voucher_field"
+	},
 	"Accounts Settings": {
 		"validate": "kmu_erp_austria.setup.country_tax_rules.validate_item_tax_settings",
 	},
