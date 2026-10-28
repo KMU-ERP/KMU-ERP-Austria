@@ -231,6 +231,9 @@ Bei genau einem Dokument steht der Dateiname nur in der ersten Satzart-0-Zeile. 
 - Kollisionen werden deterministisch mit einem Suffix vor der Erweiterung aufgelöst. Die Vorschau zeigt den endgültigen Namen; genau dieser Name wird in `dokument` und im flachen ZIP verwendet.
 - Die Quelldatei in ERPNext wird weder umbenannt noch verschoben. Das Template verändert ausschließlich den Namen der Exportkopie sowie die dazugehörige BMD-Referenz.
 - Das ZIP ist flach. Es enthält exakt eine CSV und alle referenzierten Belege.
+- Bei Eingangsrechnungen wird ausschließlich die Datei aus `Purchase Invoice.custom_kmu_voucher` (`BMD Voucher`, Feldtyp `Attach`) exportiert. Andere Anhänge werden ignoriert. Die Datei muss zur jeweiligen Rechnung gehören und lesbar sein; Dateityp und Größe werden weiterhin geprüft.
+- Installation und Migration ergänzen dieses Feld auch auf bestehenden Sites. Es darf nach dem Buchen gesetzt werden. Bestehende Rechnungen benötigen eine ausdrückliche Belegauswahl; eine automatische Auswahl aus alten Anhängen findet nicht statt. Ist `Require Purchase Invoice Attachment` deaktiviert, darf das Feld leer bleiben.
+- Das Custom Field gehört zum Modul `BMD Export` und wird bei dessen Löschung bzw. bei der Deinstallation der App entfernt. Hochgeladene Dateien werden dabei nicht gelöscht; Frappe behält die physische Datenbankspalte bei. Ausgangsrechnungen verwenden weiterhin ihre bisherigen Anhänge bzw. den konfigurierten PDF-Fallback.
 - ZIP-Reihenfolge und ZIP-Metadaten werden normalisiert, damit ein Retry desselben Batches identische Bytes erzeugt.
 - CSV, ZIP und jeder Beleg erhalten einen SHA-256-Hash.
 - CSV und ZIP werden als private `File`-Datensätze am Batch gespeichert.

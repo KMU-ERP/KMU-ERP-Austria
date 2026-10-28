@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
+from frappe.model import child_table_fields, data_fieldtypes, default_fields
 from frappe.model.base_document import BaseDocument
 from frappe.utils.jinja_globals import resolve_class
 from frappe.www.printview import get_visible_columns
@@ -51,6 +52,16 @@ def tax_row(name="VAT", account="3500 - TEST", description="Umsatzsteuer Österr
 class SourceField(frappe._dict):
 	def as_dict(self):
 		return frappe._dict(self)
+
+
+class RenderMeta(SimpleNamespace):
+	def get_valid_columns(self):
+		columns = list(default_fields) + [
+			field.fieldname for field in self.fields if field.fieldtype in data_fieldtypes
+		]
+		if self.istable:
+			columns.extend(child_table_fields)
+		return columns
 
 
 class RenderDocument(BaseDocument):
@@ -109,7 +120,7 @@ class TestNativePrintRendering(unittest.TestCase):
 			"Purchase Taxes and Charges": [],
 		}
 		self.metadata = {
-			doctype: SimpleNamespace(
+			doctype: RenderMeta(
 				get_field={field.fieldname: field for field in definitions}.get,
 				fields=definitions,
 				istable=int(doctype not in {"Quotation", "Sales Invoice", "Purchase Order"}),
@@ -120,9 +131,15 @@ class TestNativePrintRendering(unittest.TestCase):
 			)
 			for doctype, definitions in fields.items()
 		}
-		self.addCleanup(patch.stopall)
-		patch.object(frappe, "get_meta", side_effect=self.metadata.__getitem__).start()
-		patch("frappe.model.base_document.get_controller", return_value=RenderDocument).start()
+		# Keep fixture columns independent of documents loaded by earlier tests.
+		# Frappe Local stores attributes in a ContextVar, so patch.object cannot
+		# reliably restore them through normal instance-attribute introspection.
+		original_columns = getattr(frappe.local, "valid_columns", {})
+		self.addCleanup(setattr, frappe.local, "valid_columns", original_columns)
+		frappe.local.valid_columns = {}
+		self.enterContext(patch.object(frappe, "get_meta", side_effect=self.metadata.__getitem__))
+		# BaseDocument may be an alias; patch the implementation's globals.
+		self.enterContext(patch(f"{BaseDocument.__module__}.get_controller", return_value=RenderDocument))
 		self.doc = RenderDocument(
 			{
 				"doctype": "Sales Invoice",

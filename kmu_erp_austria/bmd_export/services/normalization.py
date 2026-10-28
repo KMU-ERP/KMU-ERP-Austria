@@ -325,4 +325,5 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		modified=str(doc.modified),
 		remarks=(doc.remarks or doc.name).strip(),
 		items=tuple(items),
+		custom_kmu_voucher=doc.get("custom_kmu_voucher") if not is_sales else None,
 	)

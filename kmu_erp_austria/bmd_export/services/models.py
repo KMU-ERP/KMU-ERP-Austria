@@ -5,7 +5,6 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-
 ZERO = Decimal("0")
 
 
@@ -71,6 +70,7 @@ class NormalizedInvoice:
 	modified: str
 	remarks: str
 	items: tuple[NormalizedItem, ...]
+	custom_kmu_voucher: str | None = None
 
 	@property
 	def transaction_type(self) -> str:

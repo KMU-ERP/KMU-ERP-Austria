@@ -619,6 +619,7 @@ class TestStockItemBMDAccount(unittest.TestCase):
 		)
 		doc = frappe._dict(
 			name="PI-1",
+			custom_kmu_voucher="/private/files/supplier-voucher.pdf",
 			docstatus=1,
 			company="Company",
 			supplier="Supplier",
@@ -650,6 +651,7 @@ class TestStockItemBMDAccount(unittest.TestCase):
 			),
 		):
 			result = load_invoice("Purchase Invoice", "PI-1")
+		self.assertEqual(result.custom_kmu_voucher, "/private/files/supplier-voucher.pdf")
 		self.assertEqual(result.items[0].account, "3310 - C")
 		self.assertEqual(result.items[0].mapping_account, "5000 - C")
 		self.assertEqual(result.items[0].base_net_amount, Decimal("59.8"))
