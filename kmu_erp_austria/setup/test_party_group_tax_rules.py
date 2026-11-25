@@ -156,6 +156,7 @@ class PartyGroupRulesTestCase(unittest.TestCase):
 
 class TestNativeGroupTaxSetup(PartyGroupRulesTestCase):
 	def test_install_creates_native_leaf_groups_under_actual_roots_and_explicit_eu_rules(self):
+		self.add_record("Country", "Switzerland")
 		report = rules.ensure_party_group_tax_rules(self.company)
 		self.assertEqual(set(report["groups"]), set(rules.CUSTOMER_GROUPS + rules.SUPPLIER_GROUPS))
 		for doctype, names, parent, root in (

@@ -91,7 +91,10 @@ class TestReadableDocumentTaxTemplates(unittest.TestCase):
 				if tax_type == "Sales"
 				else tax_templates.AT_PURCHASE_TEMPLATES
 			)
-			self.assertEqual({row["title"] for row in definitions}, set(aliases.values()))
+			self.assertEqual(
+				{row["title"] for row in definitions} - tax_templates.THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS.keys(),
+				set(aliases.values()),
+			)
 			for old, new in aliases.items():
 				self.assertEqual(tax_templates.document_template_title(tax_type, old), new)
 				self.assertEqual(tax_templates.document_template_title(tax_type, new), new)

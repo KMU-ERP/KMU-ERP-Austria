@@ -4,11 +4,18 @@ import click
 import frappe
 from frappe.utils import flt
 
+from kmu_erp_austria.setup.tax_templates import (
+	EXPORT_GOODS_TAX_ACCOUNT,
+	EXPORT_SERVICES_TAX_ACCOUNT,
+	IMPORT_VAT_ACCOUNT,
+)
+
 TAX_ACCOUNTS = (
 	("2500", "Vorsteuer", "Asset"),
 	("2501", "Vorsteuer aus ig. Erwerb", "Asset"),
 	("2502", "Vorsteuer § 19/Art 19 (Reverse Charge)", "Asset"),
 	("2508", "Vorsteuer sonstige Leistungen EU", "Asset"),
+	(IMPORT_VAT_ACCOUNT, "Einfuhrumsatzsteuer", "Asset"),
 	("2511", "Vorsteuer Deutschland", "Asset"),
 	("3500", "Umsatzsteuer", "Liability"),
 	("3501", "Umsatzsteuer aus ig. Erwerb", "Liability"),
@@ -17,6 +24,8 @@ TAX_ACCOUNTS = (
 	("3511", "Umsatzsteuer in anderem EU-Land", "Liability"),
 	("3512", "Steuerfreie EU-Warenlieferungen", "Liability"),
 	("3513", "Nicht steuerbare EU-Dienstleistungen", "Liability"),
+	(EXPORT_GOODS_TAX_ACCOUNT, "Steuerfreie Ausfuhrlieferungen", "Liability"),
+	(EXPORT_SERVICES_TAX_ACCOUNT, "Nicht steuerbare Drittland-Dienstleistungen", "Liability"),
 )
 
 

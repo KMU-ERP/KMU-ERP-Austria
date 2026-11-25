@@ -14,6 +14,11 @@ from kmu_erp_austria.bmd_export.services.models import (
 	NormalizedItem,
 	NormalizedTax,
 )
+from kmu_erp_austria.setup.tax_templates import (
+	EU_SALES_ACCOUNT_NUMBERS,
+	EXPORT_GOODS_TAX_ACCOUNT,
+	THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS,
+)
 
 STOCK_CLEARING_ACCOUNT_TYPES = {"Stock", "Stock Received But Not Billed"}
 INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
@@ -24,7 +29,7 @@ INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
 	"Expenses Included In Valuation",
 	"Expenses Included In Asset Valuation",
 }
-EU_ZERO_TAX_ACCOUNT_NUMBERS = {"3512", "3513"}
+INTENTIONAL_ZERO_TAX_ACCOUNT_NUMBERS = set(EU_SALES_ACCOUNT_NUMBERS + THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS)
 OSS_TAX_ACCOUNT_NUMBERS = {"3511"}
 OSS_TEMPLATE_TITLES = {"Deutschland", "Deutschland – OSS", "OSS Deutschland", "DE OSS Verkauf"}  # noqa: RUF001
 
@@ -215,7 +220,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		account: frappe.get_cached_value("Account", account, "account_number") for account in tax_accounts
 	}
 	intentional_zero_accounts = {
-		account for account, number in account_numbers.items() if number in EU_ZERO_TAX_ACCOUNT_NUMBERS
+		account for account, number in account_numbers.items() if number in INTENTIONAL_ZERO_TAX_ACCOUNT_NUMBERS
 	}
 	country = _address_country(address)
 	if is_sales:
@@ -225,7 +230,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 				frappe.get_cached_value("Sales Taxes and Charges Template", doc.taxes_and_charges, "title")
 				in OSS_TEMPLATE_TITLES
 			)
-		if is_oss:
+		if is_oss or EXPORT_GOODS_TAX_ACCOUNT in account_numbers.values():
 			country = _address_country(doc.get("shipping_address_name")) or country
 	item_rows = {row.name for row in doc.items}
 	accounting_dimension_fields = frappe.get_all(

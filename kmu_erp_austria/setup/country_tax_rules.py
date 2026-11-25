@@ -13,13 +13,25 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint
 
 from kmu_erp_austria.bmd_export.services.transform import EU_COUNTRIES
-from kmu_erp_austria.setup.tax_templates import DOCUMENT_TEMPLATE_TITLE_ALIASES
+from kmu_erp_austria.setup.tax_templates import (
+	DOCUMENT_TEMPLATE_TITLE_ALIASES,
+	EXPORT_GOODS,
+	IMPORT_GOODS,
+	THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS,
+)
 
 RETIRED_PARTY_TAX_FIELD = "kmu_eu_tax_treatment"
 RULE_MARKER = "kmu_country_tax_rule"
 SETUP_KEY = "kmu_erp_austria_simplified_tax_setup"
 SALES_DOCTYPES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
 PURCHASE_DOCTYPES = ("Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice")
+EU_VAT_COUNTRIES = EU_COUNTRIES | {"Monaco", "Akrotiri and Dhekelia"}
+
+
+def is_northern_ireland(country, postcode):
+	return country == "Northern Ireland" or (
+		country == "United Kingdom" and (postcode or "").strip().upper().startswith("BT")
+	)
 
 
 def ensure_tax_selection_fields():
@@ -123,6 +135,22 @@ def validate_country_tax_selection(doc, method=None):
 		return  # Historical open documents retain their original category-specific setup.
 	if template and template.disabled:
 		frappe.throw(_("The selected tax template is disabled. Select an active tax template."))
+	if template and (country_field := THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS.get(template.title)):
+		is_shipping = country_field == "shipping_country"
+		if is_shipping:
+			address = doc.get("shipping_address_name")
+			country = frappe.db.get_value("Address", address, "country") if address else None
+		if not party or not country or country in EU_VAT_COUNTRIES:
+			frappe.throw(
+				_("The selected third-country tax template requires a party and a {0} address outside the EU.").format(
+					_("shipping") if is_shipping else _("billing")
+				)
+			)
+		if template.title in (EXPORT_GOODS, IMPORT_GOODS) and is_northern_ireland(
+			country, frappe.db.get_value("Address", address, "pincode") if country == "United Kingdom" else None
+		):
+			frappe.throw(_("Select the applicable tax treatment for goods moving to or from Northern Ireland."))
+		return
 	tax_type = "Sales" if is_sales else "Purchase"
 	aliases = DOCUMENT_TEMPLATE_TITLE_ALIASES[tax_type]
 	title = next((old for old, new in aliases.items() if template and template.title == new), None)

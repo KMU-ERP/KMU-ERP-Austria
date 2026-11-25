@@ -254,8 +254,8 @@ class TestCountryTaxSetup(unittest.TestCase):
 		with patch.object(tax_templates, "is_austrian_company", return_value=True):
 			changed = tax_templates.ensure_tax_setup(self.company)
 		self.assertEqual(changed["categories"], [])
-		self.assertEqual(len(changed["sales_templates"]), 4)
-		self.assertEqual(len(changed["purchase_templates"]), 5)
+		self.assertEqual(len(changed["sales_templates"]), 6)
+		self.assertEqual(len(changed["purchase_templates"]), 7)
 		self.assertEqual(len(changed["tax_rules"]), 2)
 		self.assertEqual(len(changed["item_templates"]), 7)
 		self.frappe.db.commit.assert_not_called()
@@ -308,7 +308,7 @@ class TestCountryTaxSetup(unittest.TestCase):
 		original_records = json.loads(json.dumps(records))
 		second = tax_templates.ensure_tax_setup(self.company)
 
-		self.assertEqual(sum(len(names) for names in first.values()), 18)
+		self.assertEqual(sum(len(names) for names in first.values()), 22)
 		self.assertFalse(any(second.values()))
 		self.assertEqual(records, original_records)
 
