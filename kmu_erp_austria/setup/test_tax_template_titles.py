@@ -92,7 +92,8 @@ class TestReadableDocumentTaxTemplates(unittest.TestCase):
 				else tax_templates.AT_PURCHASE_TEMPLATES
 			)
 			self.assertEqual(
-				{row["title"] for row in definitions} - tax_templates.THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS.keys(),
+				{row["title"] for row in definitions}
+				- tax_templates.THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS.keys(),
 				set(aliases.values()),
 			)
 			for old, new in aliases.items():

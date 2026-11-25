@@ -220,7 +220,9 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		account: frappe.get_cached_value("Account", account, "account_number") for account in tax_accounts
 	}
 	intentional_zero_accounts = {
-		account for account, number in account_numbers.items() if number in INTENTIONAL_ZERO_TAX_ACCOUNT_NUMBERS
+		account
+		for account, number in account_numbers.items()
+		if number in INTENTIONAL_ZERO_TAX_ACCOUNT_NUMBERS
 	}
 	country = _address_country(address)
 	if is_sales:

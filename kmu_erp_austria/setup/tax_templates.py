@@ -27,7 +27,11 @@ EU_SALES_ACCOUNT_NUMBERS = ("3512", "3513")
 IMPORT_VAT_ACCOUNT = "2510"
 EXPORT_GOODS_TAX_ACCOUNT = "3522"
 EXPORT_SERVICES_TAX_ACCOUNT = "3523"
-THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS = (IMPORT_VAT_ACCOUNT, EXPORT_GOODS_TAX_ACCOUNT, EXPORT_SERVICES_TAX_ACCOUNT)
+THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS = (
+	IMPORT_VAT_ACCOUNT,
+	EXPORT_GOODS_TAX_ACCOUNT,
+	EXPORT_SERVICES_TAX_ACCOUNT,
+)
 EXPORT_GOODS = "Drittland – Steuerfreie Ausfuhrlieferung"
 EXPORT_SERVICES = "Drittland – Nicht steuerbare Dienstleistungen"
 IMPORT_GOODS = "Drittland – Wareneinfuhr (Lieferantenrechnung)"
@@ -39,8 +43,18 @@ THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS = {
 	IMPORT_SERVICES: "billing_country",
 }
 REVERSE_CHARGE_RATES = (
-	{"account_number": "2502", "description": "Vorsteuer Reverse Charge", "rate": 20, "add_deduct_tax": "Add"},
-	{"account_number": "3502", "description": "Umsatzsteuer Reverse Charge", "rate": 20, "add_deduct_tax": "Deduct"},
+	{
+		"account_number": "2502",
+		"description": "Vorsteuer Reverse Charge",
+		"rate": 20,
+		"add_deduct_tax": "Add",
+	},
+	{
+		"account_number": "3502",
+		"description": "Umsatzsteuer Reverse Charge",
+		"rate": 20,
+		"add_deduct_tax": "Deduct",
+	},
 )
 TAX_ACCOUNT_DEFAULT_RATES = {
 	**dict.fromkeys(AT_TAX_ACCOUNT_NUMBERS, 20),
@@ -101,13 +115,21 @@ AT_SALES_TEMPLATES = (
 	{
 		"title": EXPORT_GOODS,
 		"rates": (
-			{"account_number": EXPORT_GOODS_TAX_ACCOUNT, "description": "Steuerfreie Ausfuhrlieferung", "rate": 0},
+			{
+				"account_number": EXPORT_GOODS_TAX_ACCOUNT,
+				"description": "Steuerfreie Ausfuhrlieferung",
+				"rate": 0,
+			},
 		),
 	},
 	{
 		"title": EXPORT_SERVICES,
 		"rates": (
-			{"account_number": EXPORT_SERVICES_TAX_ACCOUNT, "description": "Im Inland nicht steuerbare Dienstleistung", "rate": 0},
+			{
+				"account_number": EXPORT_SERVICES_TAX_ACCOUNT,
+				"description": "Im Inland nicht steuerbare Dienstleistung",
+				"rate": 0,
+			},
 		),
 	},
 )

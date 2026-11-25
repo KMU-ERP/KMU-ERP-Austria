@@ -142,14 +142,17 @@ def validate_country_tax_selection(doc, method=None):
 			country = frappe.db.get_value("Address", address, "country") if address else None
 		if not party or not country or country in EU_VAT_COUNTRIES:
 			frappe.throw(
-				_("The selected third-country tax template requires a party and a {0} address outside the EU.").format(
-					_("shipping") if is_shipping else _("billing")
-				)
+				_(
+					"The selected third-country tax template requires a party and a {0} address outside the EU."
+				).format(_("shipping") if is_shipping else _("billing"))
 			)
 		if template.title in (EXPORT_GOODS, IMPORT_GOODS) and is_northern_ireland(
-			country, frappe.db.get_value("Address", address, "pincode") if country == "United Kingdom" else None
+			country,
+			frappe.db.get_value("Address", address, "pincode") if country == "United Kingdom" else None,
 		):
-			frappe.throw(_("Select the applicable tax treatment for goods moving to or from Northern Ireland."))
+			frappe.throw(
+				_("Select the applicable tax treatment for goods moving to or from Northern Ireland.")
+			)
 		return
 	tax_type = "Sales" if is_sales else "Purchase"
 	aliases = DOCUMENT_TEMPLATE_TITLE_ALIASES[tax_type]
