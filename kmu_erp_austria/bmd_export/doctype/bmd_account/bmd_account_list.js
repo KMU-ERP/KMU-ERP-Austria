@@ -1,7 +1,9 @@
 frappe.listview_settings["BMD Account"] = {
 	hide_name_column: true,
 	onload(listview) {
-		if (!(frappe.user.has_role("BMD Export Manager") || frappe.user.has_role("System Manager"))) {
+		if (
+			!(frappe.user.has_role("BMD Export Manager") || frappe.user.has_role("System Manager"))
+		) {
 			return;
 		}
 		listview.page.add_inner_button(__("Import XLSX/CSV"), () => {
@@ -31,7 +33,9 @@ frappe.listview_settings["BMD Account"] = {
 								callback(response) {
 									const rows = response.message || [];
 									const invalid = rows.filter((row) => row.status === "Invalid");
-									const summary = `${rows.length} ${__("rows")}, ${invalid.length} ${__("invalid")}`;
+									const summary = `${rows.length} ${__("rows")}, ${
+										invalid.length
+									} ${__("invalid")}`;
 									frappe.confirm(summary, () => {
 										if (invalid.length) return;
 										frappe.call({

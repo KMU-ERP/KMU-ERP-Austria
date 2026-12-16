@@ -6,10 +6,10 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from kmu_erp_austria.bmd_export.services.account_suggestion_ai import validate_account_suggestion_settings
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_DOCUMENT_FILENAME_TEMPLATE
 from kmu_erp_austria.bmd_export.services.naming import validate_filename_template
 from kmu_erp_austria.bmd_export.services.party_numbering import validate_party_numbering_settings
-from kmu_erp_austria.bmd_export.services.account_suggestion_ai import validate_account_suggestion_settings
 
 
 class BMDExportSettings(Document):

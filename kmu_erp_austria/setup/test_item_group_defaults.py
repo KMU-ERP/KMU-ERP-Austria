@@ -953,7 +953,9 @@ class TestNativeItemTaxSelection(unittest.TestCase):
 			item_group="Arzneimittel", taxes=[Row(item_tax_template="Item custom", tax_category="AT Verkauf")]
 		)
 		group = GroupDocument(
-			"Arzneimittel", taxes=[{"item_tax_template": "AT Verkauf 10% - A", "tax_category": "AT Verkauf"}]
+			"Arzneimittel",
+			parent=None,
+			taxes=[{"item_tax_template": "AT Verkauf 10% - A", "tax_category": "AT Verkauf"}],
 		)
 		with (
 			patch.object(get_item_details.frappe, "get_cached_value", return_value=[0, "Austria A"]),

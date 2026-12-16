@@ -17,7 +17,7 @@ class TestTaxCodeValues(unittest.TestCase):
 
 	def test_invalid_codes_are_rejected(self):
 		with patch("kmu_erp_austria.bmd_export.doctype.bmd_tax_code.bmd_tax_code._", side_effect=lambda x: x):
-			for value in ("", "10000", "VAT", "1.5", "-1", "١"):
+			for value in ("", "10000", "VAT", "1.5", "-1", "\N{ARABIC-INDIC DIGIT ONE}"):
 				with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
 					validate_tax_code(value)
 
@@ -53,7 +53,9 @@ class TestTaxCodeCatalogue(unittest.TestCase):
 
 	def test_custom_codes_can_be_managed_but_identifier_is_fixed(self):
 		code = next(str(n) for n in range(9999, 9900, -1) if not frappe.db.exists("BMD Tax Code", str(n)))
-		doc = frappe.get_doc({"doctype": "BMD Tax Code", "tax_code": code, "description": "Custom tax treatment"}).insert()
+		doc = frappe.get_doc(
+			{"doctype": "BMD Tax Code", "tax_code": code, "description": "Custom tax treatment"}
+		).insert()
 		self.assertEqual(doc.name, code)
 		doc.description = "Updated custom tax treatment"
 		doc.save()

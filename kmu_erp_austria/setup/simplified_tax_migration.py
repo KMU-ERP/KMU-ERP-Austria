@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import frappe
 from frappe.model import no_value_fields
@@ -163,8 +164,9 @@ def migrate_simplified_tax_setup(company: str) -> dict:
 
 
 def _tax_group_names() -> set[str]:
-	with open(frappe.get_app_path("kmu_erp_austria", "data", "item_groups.json"), encoding="utf-8") as source:
-		return {row["item_group_name"] for row in json.load(source)} - STANDARD_GROUPS
+	path = Path(frappe.get_app_path("kmu_erp_austria", "data", "item_groups.json"))
+	groups = json.loads(path.read_text(encoding="utf-8"))
+	return {row["item_group_name"] for row in groups} - STANDARD_GROUPS
 
 
 def _ensure_neutral_group() -> str:

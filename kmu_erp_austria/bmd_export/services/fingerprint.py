@@ -5,7 +5,6 @@ import json
 from dataclasses import asdict
 from typing import Any
 
-
 SYSTEM_FIELDS = {
 	"doctype",
 	"creation",

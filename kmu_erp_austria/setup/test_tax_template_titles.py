@@ -84,7 +84,9 @@ class TestReadableDocumentTaxTemplates(unittest.TestCase):
 		return doc, spec
 
 	def test_all_titles_describe_the_treatment_and_keep_old_callers_resolvable(self):
-		self.assertEqual(sum(map(len, tax_templates.DOCUMENT_TEMPLATE_TITLE_ALIASES.values())), 9)
+		self.assertEqual(
+			sum(len(aliases) for aliases in tax_templates.DOCUMENT_TEMPLATE_TITLE_ALIASES.values()), 9
+		)
 		for tax_type, aliases in tax_templates.DOCUMENT_TEMPLATE_TITLE_ALIASES.items():
 			definitions = (
 				tax_templates.AT_SALES_TEMPLATES

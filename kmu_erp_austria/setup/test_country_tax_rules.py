@@ -17,14 +17,17 @@ class NativeDocument:
 	def __init__(self, values, previous=None):
 		self.values = frappe._dict(values)
 		self.previous = previous
-		group_field = (
+		self._group_field = (
 			"customer_group"
 			if values.get("doctype") in rules.SALES_DOCTYPES
 			else "supplier_group"
 			if values.get("doctype") in ("Purchase Order", "Purchase Invoice")
 			else None
 		)
-		self.meta = SimpleNamespace(has_field=lambda field: field == group_field)
+		self.meta = SimpleNamespace(has_field=self._has_field)
+
+	def _has_field(self, field):
+		return field == self._group_field
 
 	def __getattr__(self, key):
 		return self.values.get(key)

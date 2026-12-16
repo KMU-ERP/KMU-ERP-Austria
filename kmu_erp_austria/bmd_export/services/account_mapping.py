@@ -29,30 +29,45 @@ def auto_map_accounts(company: str) -> dict:
 		fields=["name", "account_number", "active"],
 		limit_page_length=0,
 	)
-	mappings = frappe.get_list(
-		"BMD Account Mapping",
-		filters={"company": company},
-		fields=[
-			"name", "erpnext_account", "bmd_account", "active", "valid_from", "valid_to",
-			"country", "tax_category", "item_group",
-		],
-		limit_page_length=0,
-		run=False,
-	).for_update().run(as_dict=True)
+	mappings = (
+		frappe.get_list(
+			"BMD Account Mapping",
+			filters={"company": company},
+			fields=[
+				"name",
+				"erpnext_account",
+				"bmd_account",
+				"active",
+				"valid_from",
+				"valid_to",
+				"country",
+				"tax_category",
+				"item_group",
+			],
+			limit_page_length=0,
+			run=False,
+		)
+		.for_update()
+		.run(as_dict=True)
+	)
 	# Count all identities internally so hidden accounts cannot make a match seem unique.
 	all_source_numbers = [
 		_number(row.account_number)
 		for row in frappe.get_all(
-			"Account", filters={"company": company, "is_group": 0, "disabled": 0},
-			fields=["account_number"], limit_page_length=0,
+			"Account",
+			filters={"company": company, "is_group": 0, "disabled": 0},
+			fields=["account_number"],
+			limit_page_length=0,
 		)
 		if _number(row.account_number)
 	]
 	all_target_numbers = [
 		_number(row.account_number)
 		for row in frappe.get_all(
-			"BMD Account", filters={"company": company, "active": 1},
-			fields=["account_number"], limit_page_length=0,
+			"BMD Account",
+			filters={"company": company, "active": 1},
+			fields=["account_number"],
+			limit_page_length=0,
 		)
 		if _number(row.account_number)
 	]
@@ -63,8 +78,10 @@ def auto_map_accounts(company: str) -> dict:
 	all_mapped_accounts = {
 		row.erpnext_account
 		for row in frappe.get_all(
-			"BMD Account Mapping", filters={"company": company},
-			fields=["erpnext_account"], limit_page_length=0,
+			"BMD Account Mapping",
+			filters={"company": company},
+			fields=["erpnext_account"],
+			limit_page_length=0,
 		)
 	}
 	targets_by_name = {row.name: row for row in bmd_accounts}
@@ -95,16 +112,22 @@ def auto_map_accounts(company: str) -> dict:
 		existing = mappings_by_account.get(account.name, [])
 		if existing or account.name in all_mapped_accounts:
 			unrestricted = [
-				row for row in existing
+				row
+				for row in existing
 				if row.active
-				and not any(row.get(field) for field in ("valid_from", "valid_to", "country", "tax_category", "item_group"))
+				and not any(
+					row.get(field)
+					for field in ("valid_from", "valid_to", "country", "tax_category", "item_group")
+				)
 				and row.bmd_account in targets_by_name
 				and targets_by_name[row.bmd_account].active
 			]
 			if len(unrestricted) == 1:
 				result["already_mapped"] += 1
 			else:
-				unresolved(account, "EXISTING_MAPPING", _("Existing mapping needs manual review; it was preserved."))
+				unresolved(
+					account, "EXISTING_MAPPING", _("Existing mapping needs manual review; it was preserved.")
+				)
 			continue
 
 		number = _number(account.account_number)
@@ -125,7 +148,11 @@ def auto_map_accounts(company: str) -> dict:
 			unresolved(account, "INACTIVE_BMD_ACCOUNT", _("Matching BMD account is inactive."))
 			continue
 		if ambiguous or len(active_candidates) != 1:
-			unresolved(account, "AMBIGUOUS_ACCOUNT_NUMBER", _("Account number is ambiguous; select the BMD account manually."))
+			unresolved(
+				account,
+				"AMBIGUOUS_ACCOUNT_NUMBER",
+				_("Account number is ambiguous; select the BMD account manually."),
+			)
 			continue
 
 		frappe.get_doc(

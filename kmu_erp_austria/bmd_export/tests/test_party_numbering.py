@@ -9,7 +9,6 @@ import frappe
 from kmu_erp_austria.bmd_export.doctype.bmd_party_mapping.bmd_party_mapping import BMDPartyMapping
 from kmu_erp_austria.bmd_export.services import party_numbering as numbering
 
-
 COMPANY = "Numbering Test Company"
 
 
@@ -31,12 +30,19 @@ class TestBMDPartyNumbering(unittest.TestCase):
 		raise frappe.ValidationError(message)
 
 	def make_settings(self, company=COMPANY, **values):
-		return frappe._dict({
-			"name": company, "company": company,
-			"customer_account_start": "200000", "customer_account_end": "299999",
-			"customer_account_counter": "199999", "supplier_account_start": "300000",
-			"supplier_account_end": "399999", "supplier_account_counter": "299999", **values,
-		})
+		return frappe._dict(
+			{
+				"name": company,
+				"company": company,
+				"customer_account_start": "200000",
+				"customer_account_end": "299999",
+				"customer_account_counter": "199999",
+				"supplier_account_start": "300000",
+				"supplier_account_end": "399999",
+				"supplier_account_counter": "299999",
+				**values,
+			}
+		)
 
 	def get_settings(self, doctype, filters, fieldname, **kwargs):
 		self.assertEqual(doctype, "BMD Export Settings")
@@ -55,20 +61,37 @@ class TestBMDPartyNumbering(unittest.TestCase):
 		self.settings[name][fieldname] = value
 
 	def mapping(self, number, party_type="Supplier", party="Supplier A", company=COMPANY, **values):
-		row = frappe._dict({
-			"name": f"MAP-{len(self.mappings)}", "company": company, "party_type": party_type,
-			"party": party, "bmd_person_account": number, "active": 1, **values,
-		})
+		row = frappe._dict(
+			{
+				"name": f"MAP-{len(self.mappings)}",
+				"company": company,
+				"party_type": party_type,
+				"party": party,
+				"bmd_person_account": number,
+				"active": 1,
+				**values,
+			}
+		)
 		self.mappings.append(row)
 		return row
 
 	def new_mapping_doc(self, **values):
 		doc = object.__new__(BMDPartyMapping)
-		doc.__dict__.update({
-			"name": "NEW-MAPPING", "company": COMPANY, "party_type": "Supplier", "party": "Supplier New",
-			"bmd_person_account": None, "__islocal": 1, "active": 1, "priority": 0,
-			"valid_from": None, "valid_to": None, **values,
-		})
+		doc.__dict__.update(
+			{
+				"name": "NEW-MAPPING",
+				"company": COMPANY,
+				"party_type": "Supplier",
+				"party": "Supplier New",
+				"bmd_person_account": None,
+				"__islocal": 1,
+				"active": 1,
+				"priority": 0,
+				"valid_from": None,
+				"valid_to": None,
+				**values,
+			}
+		)
 		return doc
 
 	def test_customer_and_supplier_counters_are_independent_and_persistent(self):
@@ -97,7 +120,9 @@ class TestBMDPartyNumbering(unittest.TestCase):
 	def test_import_raises_counter_to_highest_in_range_and_never_lowers_it(self):
 		self.mapping("300034", active=0)
 		self.mapping("300099", party_type="Customer")
-		self.assertEqual(numbering.update_counter(COMPANY, "Supplier", ["00300012", "300055", "700000"]), "300055")
+		self.assertEqual(
+			numbering.update_counter(COMPANY, "Supplier", ["00300012", "300055", "700000"]), "300055"
+		)
 		self.assertEqual(numbering.update_counter(COMPANY, "Supplier", ["300001"]), "300055")
 		self.assertEqual(numbering.allocate_account_number(COMPANY, "Supplier"), "300056")
 		self.assertEqual(self.settings[COMPANY].customer_account_counter, "199999")
@@ -109,7 +134,9 @@ class TestBMDPartyNumbering(unittest.TestCase):
 
 	def test_maximum_ten_digit_account_number_is_supported_without_int_overflow(self):
 		self.settings[COMPANY].update(
-			supplier_account_start="9999999998", supplier_account_end="9999999999", supplier_account_counter="9999999997",
+			supplier_account_start="9999999998",
+			supplier_account_end="9999999999",
+			supplier_account_counter="9999999997",
 		)
 		self.assertEqual(numbering.allocate_account_number(COMPANY, "Supplier"), "9999999998")
 		self.assertEqual(numbering.allocate_account_number(COMPANY, "Supplier"), "9999999999")
@@ -124,7 +151,8 @@ class TestBMDPartyNumbering(unittest.TestCase):
 		self.db.set_value.assert_not_called()
 
 	def test_invalid_numbers_party_types_and_missing_settings_are_rejected(self):
-		for number in ("0", "-1", "3.1", "3e5", "３０００００", "10000000000", True, None):
+		fullwidth_number = "\N{FULLWIDTH DIGIT THREE}" + "\N{FULLWIDTH DIGIT ZERO}" * 5
+		for number in ("0", "-1", "3.1", "3e5", fullwidth_number, "10000000000", True, None):
 			with self.subTest(number=number), self.assertRaises(frappe.ValidationError):
 				numbering.update_counter(COMPANY, "Supplier", [number])
 		for party_type in ("Employee", "supplier", ""):
@@ -135,7 +163,10 @@ class TestBMDPartyNumbering(unittest.TestCase):
 		self.db.set_value.assert_not_called()
 
 	def test_new_blank_mapping_allocates_but_existing_blank_mapping_is_invalid(self):
-		with patch("kmu_erp_austria.bmd_export.doctype.bmd_party_mapping.bmd_party_mapping.overlapping_mapping_exists", return_value=False):
+		with patch(
+			"kmu_erp_austria.bmd_export.doctype.bmd_party_mapping.bmd_party_mapping.overlapping_mapping_exists",
+			return_value=False,
+		):
 			doc = self.new_mapping_doc()
 			doc.validate()
 			self.assertEqual(doc.bmd_person_account, "300000")
@@ -191,9 +222,13 @@ class TestBMDPartyNumbering(unittest.TestCase):
 		numbering.validate_party_numbering_settings(self.settings_doc(supplier_account_counter="300049")[0])
 		self.mapping("300005", active=0)
 		with self.assertRaisesRegex(frappe.ValidationError, "already assigned"):
-			numbering.validate_party_numbering_settings(self.settings_doc(supplier_account_start="300010", supplier_account_counter="300050")[0])
+			numbering.validate_party_numbering_settings(
+				self.settings_doc(supplier_account_start="300010", supplier_account_counter="300050")[0]
+			)
 		with self.assertRaisesRegex(frappe.ValidationError, "last assigned"):
-			numbering.validate_party_numbering_settings(self.settings_doc(supplier_account_start="300051", supplier_account_counter="300050")[0])
+			numbering.validate_party_numbering_settings(
+				self.settings_doc(supplier_account_start="300051", supplier_account_counter="300050")[0]
+			)
 
 	def test_settings_may_extend_range_while_preserving_legacy_accounts(self):
 		self.mapping("700042")
@@ -204,14 +239,18 @@ class TestBMDPartyNumbering(unittest.TestCase):
 
 	def test_unused_default_range_can_be_changed_before_first_number_is_issued(self):
 		self.mapping("700042", party_type="Customer")
-		doc, values = self.settings_doc(customer_account_start="100000", customer_account_end="199999", customer_account_counter="99999")
+		doc, values = self.settings_doc(
+			customer_account_start="100000", customer_account_end="199999", customer_account_counter="99999"
+		)
 		numbering.validate_party_numbering_settings(doc)
 		self.assertEqual(values.customer_account_counter, "99999")
 		self.assertEqual(values.customer_account_start, "100000")
 
 	def test_initial_range_with_existing_numbers_cannot_be_replaced(self):
 		self.mapping("200042", party_type="Customer")
-		doc, values = self.settings_doc(customer_account_start="100000", customer_account_end="199999", customer_account_counter="99999")
+		doc, _values = self.settings_doc(
+			customer_account_start="100000", customer_account_end="199999", customer_account_counter="99999"
+		)
 		with self.assertRaises(frappe.ValidationError):
 			numbering.validate_party_numbering_settings(doc)
 

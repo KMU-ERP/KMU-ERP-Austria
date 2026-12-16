@@ -126,8 +126,12 @@ class TestBMDMappingChecks(unittest.TestCase):
 
 	def test_repeated_mapping_requirements_are_deduplicated(self):
 		self.resolver.account.side_effect = [
-			MappingResolutionError("MISSING_MAPPING", "Missing account.", {"item_group": "Services", "country": "Austria"}),
-			MappingResolutionError("MISSING_MAPPING", "Missing account.", {"country": "Austria", "item_group": "Services"}),
+			MappingResolutionError(
+				"MISSING_MAPPING", "Missing account.", {"item_group": "Services", "country": "Austria"}
+			),
+			MappingResolutionError(
+				"MISSING_MAPPING", "Missing account.", {"country": "Austria", "item_group": "Services"}
+			),
 		]
 		self.resolver.tax.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing tax.")
 		self.resolver.dimensions.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing dimension.")
@@ -145,7 +149,10 @@ class TestBMDMappingChecks(unittest.TestCase):
 		self.resolver.account.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing account.")
 		checked = replace(
 			self.invoice,
-			items=(self.invoice.items[0], replace(self.invoice.items[0], row_name="ITEM-2", item_group="Products")),
+			items=(
+				self.invoice.items[0],
+				replace(self.invoice.items[0], row_name="ITEM-2", item_group="Products"),
+			),
 		)
 
 		errors = collect_mapping_errors(checked)
@@ -155,21 +162,30 @@ class TestBMDMappingChecks(unittest.TestCase):
 
 	def test_stock_item_uses_saved_expense_account_mapping(self):
 		stock = replace(
-			self.invoice.items[0], account="3310 - C", bmd_source_account="5000 - C",
+			self.invoice.items[0],
+			account="3310 - C",
+			bmd_source_account="5000 - C",
 			bmd_source_account_origin="Item Default",
 		)
 		self.assertEqual(collect_mapping_errors(replace(self.invoice, items=(stock,))), [])
 		self.resolver.account.assert_called_once_with(
-			"5000 - C", country="Austria", tax_category=None, item_group="Services",
+			"5000 - C",
+			country="Austria",
+			tax_category=None,
+			item_group="Services",
 		)
 		self.assertEqual(stock.account, "3310 - C")
 
 	def test_missing_stock_expense_mapping_names_effective_and_posted_accounts(self):
 		stock = replace(
-			self.invoice.items[0], account="3310 - C", bmd_source_account="5000 - C",
+			self.invoice.items[0],
+			account="3310 - C",
+			bmd_source_account="5000 - C",
 			bmd_source_account_origin="Item Default",
 		)
-		self.resolver.account.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing account mapping.")
+		self.resolver.account.side_effect = MappingResolutionError(
+			"MISSING_MAPPING", "Missing account mapping."
+		)
 		errors = collect_mapping_errors(replace(self.invoice, items=(stock,)))
 		self.assertEqual(errors[0]["code"], "MISSING_MAPPING")
 		self.assertEqual(errors[0]["context"]["erpnext_account"], "5000 - C")
@@ -179,13 +195,17 @@ class TestBMDMappingChecks(unittest.TestCase):
 
 	def test_missing_stock_default_does_not_silently_map_clearing_account(self):
 		stock = replace(
-			self.invoice.items[0], account="3310 - C", bmd_source_account_origin="Item Default",
+			self.invoice.items[0],
+			account="3310 - C",
+			bmd_source_account_origin="Item Default",
 			bmd_source_account_error="Set and save the company expense account.",
 			bmd_source_account_error_code="STOCK_ITEM_ACCOUNT_REQUIRED",
 		)
 		self.resolver.tax.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing tax mapping.")
 		errors = collect_mapping_errors(replace(self.invoice, items=(stock,)))
-		self.assertEqual([error["code"] for error in errors], ["STOCK_ITEM_ACCOUNT_REQUIRED", "MISSING_MAPPING"])
+		self.assertEqual(
+			[error["code"] for error in errors], ["STOCK_ITEM_ACCOUNT_REQUIRED", "MISSING_MAPPING"]
+		)
 		self.resolver.account.assert_not_called()
 		self.resolver.tax.assert_called_once()
 
@@ -327,7 +347,9 @@ class TestBMDMappingChecks(unittest.TestCase):
 		)
 		self.resolver.account.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing account.")
 		errors = collect_mapping_errors(replace(self.invoice, items=(item,)))
-		self.assertEqual([error["code"] for error in errors], ["MISSING_MAPPING", "ITEM_TAX_TEMPLATE_MISMATCH"])
+		self.assertEqual(
+			[error["code"] for error in errors], ["MISSING_MAPPING", "ITEM_TAX_TEMPLATE_MISMATCH"]
+		)
 		self.assertEqual(errors[1]["context"]["item_tax_template"], "AT USt 20%")
 		self.assertEqual(errors[1]["context"]["unmatched_tax_accounts"], ["Output VAT - C"])
 		self.assertEqual(errors[1]["context"]["transaction_type"], "Purchase")
@@ -336,7 +358,11 @@ class TestBMDMappingChecks(unittest.TestCase):
 	def test_invoice_validation_errors_preserves_each_issue_and_combines_messages(self):
 		issues = [
 			{"code": "MISSING_MAPPING", "message": "Missing party.", "context": {"party": "PARTY-1"}},
-			{"code": "INVALID_MAPPING", "message": "Invalid account.", "context": {"erpnext_account": "Expense - C"}},
+			{
+				"code": "INVALID_MAPPING",
+				"message": "Invalid account.",
+				"context": {"erpnext_account": "Expense - C"},
+			},
 		]
 
 		error = InvoiceValidationErrors(issues)

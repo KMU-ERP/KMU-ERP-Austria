@@ -5,7 +5,6 @@ from frappe import _
 from frappe.model.document import Document
 
 from kmu_erp_austria.bmd_export.doctype.bmd_tax_code.bmd_tax_code import validate_tax_code
-
 from kmu_erp_austria.bmd_export.services.validation import (
 	overlapping_mapping_exists,
 	validate_date_range,

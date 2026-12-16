@@ -7,7 +7,7 @@ These API adapters leave calculation, template loading and document mapping to
 ERPNext and do not modify parties, transactions or tax rules.
 """
 
-from __future__ import annotations
+from datetime import date
 
 import frappe
 from erpnext import require_party_permission, require_permission
@@ -31,17 +31,17 @@ SALES_PARTIES = ("Customer", "Lead", "Prospect", "CRM Deal")
 
 @frappe.whitelist()
 def set_taxes(
-	party,
-	party_type,
-	posting_date,
-	company,
-	customer_group=None,
-	supplier_group=None,
-	tax_category=None,
-	billing_address=None,
-	shipping_address=None,
-	use_for_shopping_cart=None,
-):
+	party: str | None,
+	party_type: str,
+	posting_date: str | date | None,
+	company: str | None,
+	customer_group: str | None = None,
+	supplier_group: str | None = None,
+	tax_category: str | None = None,
+	billing_address: str | None = None,
+	shipping_address: str | None = None,
+	use_for_shopping_cart: bool | int | str | None = None,
+) -> str | None:
 	"""Pass complete party/address criteria to the native rule selector."""
 	if not setup_enabled(company):
 		return native_party.set_taxes(
@@ -100,23 +100,23 @@ def set_taxes(
 
 @frappe.whitelist()
 def get_party_details(
-	party=None,
-	account=None,
-	party_type="Customer",
-	company=None,
-	posting_date=None,
-	bill_date=None,
-	price_list=None,
-	currency=None,
-	doctype=None,
-	ignore_permissions=False,
-	fetch_payment_terms_template=True,
-	party_address=None,
-	company_address=None,
-	shipping_address=None,
-	dispatch_address=None,
-	pos_profile=None,
-):
+	party: str | None = None,
+	account: str | None = None,
+	party_type: str = "Customer",
+	company: str | None = None,
+	posting_date: str | date | None = None,
+	bill_date: str | date | None = None,
+	price_list: str | None = None,
+	currency: str | None = None,
+	doctype: str | None = None,
+	ignore_permissions: bool | int | str | None = False,
+	fetch_payment_terms_template: bool | int | str | None = True,
+	party_address: str | None = None,
+	company_address: str | None = None,
+	shipping_address: str | None = None,
+	dispatch_address: str | None = None,
+	pos_profile: str | None = None,
+) -> dict:
 	"""Keep native party details, correcting only its tax-template default."""
 	details = native_party.get_party_details(
 		party,

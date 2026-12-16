@@ -6,29 +6,49 @@ import click
 import frappe
 from frappe.utils import flt
 
-
 LEGACY_RATES = (0, 7, 10, 13, 19, 20)
 LEGACY_ACCOUNT_NUMBERS = tuple(f"{prefix}{rate:02d}" for prefix in ("250", "350") for rate in LEGACY_RATES)
 LEGACY_HEADER_TITLES = (
-	"Österreich - Verkaufssteuern", "Österreich - Einkaufssteuern",
-	"Deutschland - Verkaufssteuern", "Deutschland - Einkaufssteuern",
+	"Österreich - Verkaufssteuern",
+	"Österreich - Einkaufssteuern",
+	"Deutschland - Verkaufssteuern",
+	"Deutschland - Einkaufssteuern",
 )
 # A submitted invoice/receipt or ledger entry is history. Orders, quotations and
 # unknown/custom doctypes remain active references, even after submission.
-HISTORICAL_DOCTYPES = frozenset({
-	"Sales Invoice", "Purchase Invoice", "POS Invoice", "Journal Entry", "Payment Entry",
-	"Delivery Note", "Purchase Receipt", "Stock Entry", "GL Entry", "Stock Ledger Entry",
-	"Payment Ledger Entry",
-})
+HISTORICAL_DOCTYPES = frozenset(
+	{
+		"Sales Invoice",
+		"Purchase Invoice",
+		"POS Invoice",
+		"Journal Entry",
+		"Payment Entry",
+		"Delivery Note",
+		"Purchase Receipt",
+		"Stock Entry",
+		"GL Entry",
+		"Stock Ledger Entry",
+		"Payment Ledger Entry",
+	}
+)
 LEDGER_DOCTYPES = frozenset({"GL Entry", "Stock Ledger Entry", "Payment Ledger Entry"})
 BMD_ACCOUNT_REFERENCE_DOCTYPES = frozenset({"BMD Account", "BMD Account Mapping", "BMD Tax Mapping"})
 CUSTOM_TAX_ROW_FIELDS = (
-	"project", "row_id", "included_in_print_rate", "included_in_paid_amount",
-	"dont_recompute_tax", "set_by_item_tax_template", "is_tax_withholding_account",
+	"project",
+	"row_id",
+	"included_in_print_rate",
+	"included_in_paid_amount",
+	"dont_recompute_tax",
+	"set_by_item_tax_template",
+	"is_tax_withholding_account",
 )
 TAX_AMOUNT_FIELDS = (
-	"tax_amount", "base_tax_amount", "tax_amount_after_discount_amount",
-	"base_tax_amount_after_discount_amount", "total", "base_total",
+	"tax_amount",
+	"base_tax_amount",
+	"tax_amount_after_discount_amount",
+	"base_tax_amount_after_discount_amount",
+	"total",
+	"base_total",
 )
 
 
@@ -48,11 +68,17 @@ def retire_legacy_tax_setup(company: str) -> None:
 		if _matches_legacy_item_template(doc, int(match[1])):
 			_retire_document(doc)
 	for doctype in ("Sales Taxes and Charges Template", "Purchase Taxes and Charges Template"):
-		for name in frappe.get_all(doctype, filters={"company": company, "title": ["in", LEGACY_HEADER_TITLES]}, pluck="name"):
+		for name in frappe.get_all(
+			doctype, filters={"company": company, "title": ["in", LEGACY_HEADER_TITLES]}, pluck="name"
+		):
 			doc = frappe.get_doc(doctype, name)
 			if _matches_legacy_header(doc):
 				_retire_document(doc)
-	for name in frappe.get_all("Account", filters={"company": company, "account_number": ["in", LEGACY_ACCOUNT_NUMBERS]}, pluck="name"):
+	for name in frappe.get_all(
+		"Account",
+		filters={"company": company, "account_number": ["in", LEGACY_ACCOUNT_NUMBERS]},
+		pluck="name",
+	):
 		doc = frappe.get_doc("Account", name)
 		if not _matches_legacy_account(doc):
 			continue
@@ -74,8 +100,14 @@ def retire_native_vat_setup(company: str) -> None:
 		account = frappe.get_doc("Account", name)
 		if not _matches_native_vat_account(account):
 			continue
-		for doctype in ("Item Tax Template", "Sales Taxes and Charges Template", "Purchase Taxes and Charges Template"):
-			for template_name in frappe.get_all(doctype, filters={"company": company, "title": "Austria Tax"}, pluck="name"):
+		for doctype in (
+			"Item Tax Template",
+			"Sales Taxes and Charges Template",
+			"Purchase Taxes and Charges Template",
+		):
+			for template_name in frappe.get_all(
+				doctype, filters={"company": company, "title": "Austria Tax"}, pluck="name"
+			):
 				# Old country fixtures may have left child rows whose parent is gone.
 				# They are not master documents and must never be loaded or deleted.
 				if not frappe.db.exists(doctype, template_name):
@@ -92,9 +124,17 @@ def _uses_kmu_chart(company: str) -> bool:
 	# Import at call time: company -> tax_setup -> this module during startup.
 	from kmu_erp_austria.setup.company import KMU_CHART_OF_ACCOUNTS
 
-	config = frappe.db.get_value("Company", company, [
-		"country", "chart_of_accounts", "create_chart_of_accounts_based_on", "existing_company",
-	], as_dict=True)
+	config = frappe.db.get_value(
+		"Company",
+		company,
+		[
+			"country",
+			"chart_of_accounts",
+			"create_chart_of_accounts_based_on",
+			"existing_company",
+		],
+		as_dict=True,
+	)
 	if not config or config.country not in ("Austria", "Österreich"):
 		return False
 	chart = config.chart_of_accounts
@@ -105,10 +145,15 @@ def _uses_kmu_chart(company: str) -> bool:
 
 def _matches_native_vat_account(doc) -> bool:
 	if (
-		doc.account_name != "VAT" or doc.account_number not in (None, "")
-		or doc.account_type != "Tax" or doc.is_group or doc.root_type != "Liability"
-		or doc.report_type != "Balance Sheet" or flt(doc.tax_rate) != 20
-		or doc.get("balance_must_be") or doc.get("freeze_account") == "Yes"
+		doc.account_name != "VAT"
+		or doc.account_number not in (None, "")
+		or doc.account_type != "Tax"
+		or doc.is_group
+		or doc.root_type != "Liability"
+		or doc.report_type != "Balance Sheet"
+		or flt(doc.tax_rate) != 20
+		or doc.get("balance_must_be")
+		or doc.get("freeze_account") == "Yes"
 		or _has_custom_values(doc)
 	):
 		return False
@@ -118,8 +163,11 @@ def _matches_native_vat_account(doc) -> bool:
 
 def _matches_native_vat_template(doc, account) -> bool:
 	if (
-		doc.company != account.company or doc.title != "Austria Tax" or len(doc.taxes) != 1
-		or doc.get("tax_category") or _has_custom_values(doc)
+		doc.company != account.company
+		or doc.title != "Austria Tax"
+		or len(doc.taxes) != 1
+		or doc.get("tax_category")
+		or _has_custom_values(doc)
 	):
 		return False
 	tax = doc.taxes[0]
@@ -131,7 +179,9 @@ def _matches_native_vat_template(doc, account) -> bool:
 		return False
 	default_cost_center = frappe.get_cached_value("Company", doc.company, "cost_center")
 	if (
-		tax.account_head != account.name or tax.charge_type != "On Net Total" or flt(tax.rate) != 20
+		tax.account_head != account.name
+		or tax.charge_type != "On Net Total"
+		or flt(tax.rate) != 20
 		or tax.description not in ("VAT @ 20.0", "VAT @ 20")
 		or tax.cost_center not in (None, "", default_cost_center)
 		or any(tax.get(field) for field in CUSTOM_TAX_ROW_FIELDS)
@@ -158,8 +208,11 @@ def _matches_legacy_item_template(doc, rate: int) -> bool:
 	for tax in doc.taxes:
 		account = _legacy_template_account(doc.company, tax.tax_type)
 		if (
-			not account or account.company != doc.company or account.account_number in seen
-			or tax.get("not_applicable") or _has_custom_values(tax)
+			not account
+			or account.company != doc.company
+			or account.account_number in seen
+			or tax.get("not_applicable")
+			or _has_custom_values(tax)
 		):
 			return False
 		number = account.account_number
@@ -171,7 +224,9 @@ def _matches_legacy_item_template(doc, rate: int) -> bool:
 	# Known earlier shapes: the selected account(s), or all placeholders for
 	# one direction with an optional matching purchase account added later.
 	if not seen <= selected and seen not in (
-		output_placeholders, output_placeholders | {f"250{rate:02d}"}, input_placeholders,
+		output_placeholders,
+		output_placeholders | {f"250{rate:02d}"},
+		input_placeholders,
 	):
 		return False
 	primary = f"{('250' if doc.title.startswith('AT VSt ') else '350')}{rate:02d}"
@@ -194,10 +249,13 @@ def _matches_legacy_header(doc) -> bool:
 	for tax in doc.taxes:
 		account = _legacy_template_account(doc.company, tax.account_head)
 		if (
-			not account or account.company != doc.company or account.account_number in seen
+			not account
+			or account.company != doc.company
+			or account.account_number in seen
 			or tax.charge_type != "On Net Total"
 			or tax.cost_center not in (None, "", default_cost_center)
-			or tax.description != doc.title or any(tax.get(field) for field in CUSTOM_TAX_ROW_FIELDS)
+			or tax.description != doc.title
+			or any(tax.get(field) for field in CUSTOM_TAX_ROW_FIELDS)
 			or any(flt(tax.get(field)) for field in TAX_AMOUNT_FIELDS)
 			or tax.get("item_wise_tax_detail") not in (None, "", "{}")
 			or _has_custom_values(tax)
@@ -220,9 +278,13 @@ def _matches_legacy_account(doc) -> bool:
 	input_tax = doc.account_number.startswith("250")
 	label = "Vorsteuer" if input_tax else "Umsatzsteuer"
 	if not (
-		doc.account_name == f"{label} {rate}%" and doc.account_type == "Tax" and not doc.is_group
-		and doc.root_type == ("Asset" if input_tax else "Liability") and flt(doc.tax_rate) == rate
-		and doc.report_type == "Balance Sheet" and not doc.get("balance_must_be")
+		doc.account_name == f"{label} {rate}%"
+		and doc.account_type == "Tax"
+		and not doc.is_group
+		and doc.root_type == ("Asset" if input_tax else "Liability")
+		and flt(doc.tax_rate) == rate
+		and doc.report_type == "Balance Sheet"
+		and not doc.get("balance_must_be")
 		and doc.get("freeze_account") != "Yes"
 		and not _has_custom_values(doc)
 	):
@@ -232,10 +294,24 @@ def _matches_legacy_account(doc) -> bool:
 
 
 def _legacy_template_account(company, name):
-	account = frappe.db.get_value("Account", name, [
-		"company", "account_number", "account_name", "account_type", "is_group", "root_type",
-		"report_type", "tax_rate", "freeze_account", "balance_must_be", "account_currency",
-	], as_dict=True)
+	account = frappe.db.get_value(
+		"Account",
+		name,
+		[
+			"company",
+			"account_number",
+			"account_name",
+			"account_type",
+			"is_group",
+			"root_type",
+			"report_type",
+			"tax_rate",
+			"freeze_account",
+			"balance_must_be",
+			"account_currency",
+		],
+		as_dict=True,
+	)
 	return account if account and account.company == company and _matches_legacy_account(account) else None
 
 
@@ -252,7 +328,9 @@ def _get_linked_references(doc):
 	references = [*get_linked_docs(doc), *get_dynamic_linked_docs(doc), *_get_all_metadata_links(doc)]
 	# Native Delete discovery may skip ignored doctypes and cancelled dynamic
 	# links. These still represent usage and must never become dangling links.
-	return list({(link["reference_doctype"], link["reference_docname"]): link for link in references}.values())
+	return list(
+		{(link["reference_doctype"], link["reference_docname"]): link for link in references}.values()
+	)
 
 
 def _get_all_metadata_links(doc):
@@ -344,7 +422,9 @@ def _retire_document(doc) -> None:
 		_rollback_attempt(savepoint, doc)
 		doc = frappe.get_doc(doc.doctype, doc.name)
 		if _has_active_references(doc):
-			click.echo(f"  Preserving '{doc.name}': active configuration was found by native deletion checks.")
+			click.echo(
+				f"  Preserving '{doc.name}': active configuration was found by native deletion checks."
+			)
 			return
 	except frappe.ValidationError:
 		_rollback_attempt(savepoint, doc)

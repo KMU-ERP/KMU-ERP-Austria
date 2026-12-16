@@ -41,20 +41,25 @@ class TestBMDFilenamePreview(unittest.TestCase):
 
 	def test_blank_supplier_number_falls_back_to_internal_name(self):
 		filename = api.preview_document_filename(
-			"ER-{{ bill_no or voucher_name }}", voucher_type="Purchase Invoice",
+			"ER-{{ bill_no or voucher_name }}",
+			voucher_type="Purchase Invoice",
 			context_json=json.dumps({"bill_no": ""}),
 		)
 		self.assertEqual(filename, "ER-ACC-PINV-2026-0042.pdf")
 
 	def test_original_filename_variables_match_attachment_extension(self):
-		filename = api.preview_document_filename("{{ original_stem }}-{{ extension }}", original_filename="scan.JPG")
+		filename = api.preview_document_filename(
+			"{{ original_stem }}-{{ extension }}", original_filename="scan.JPG"
+		)
 		self.assertEqual(filename, "scan-jpg.JPG")
 
 	def test_preview_uses_selected_profile_delimiter_and_encoding(self):
 		profile = SimpleNamespace(encoding="cp1252", delimiter=",", check_permission=Mock())
 		with patch.object(frappe, "get_doc", return_value=profile) as get_profile:
 			filename = api.preview_document_filename(
-				"{{ party_name }}", voucher_type="Purchase Invoice", export_profile="Profile",
+				"{{ party_name }}",
+				voucher_type="Purchase Invoice",
+				export_profile="Profile",
 				context_json=json.dumps({"party_name": "Supplier, Ltd"}),
 			)
 			self.assertEqual(filename, "Supplier- Ltd.pdf")
@@ -62,7 +67,9 @@ class TestBMDFilenamePreview(unittest.TestCase):
 			profile.check_permission.assert_called_once_with("read")
 			with self.assertRaises(ValueError):
 				api.preview_document_filename(
-					"{{ party_name }}", export_profile="Profile", context_json=json.dumps({"party_name": "😀"})
+					"{{ party_name }}",
+					export_profile="Profile",
+					context_json=json.dumps({"party_name": "😀"}),
 				)
 
 	def test_preview_does_not_bypass_role_or_profile_permissions(self):

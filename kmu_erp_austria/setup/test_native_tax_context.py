@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import unittest
 from copy import deepcopy
+from datetime import date
 from unittest.mock import patch
 
 import frappe
@@ -204,6 +205,23 @@ class NativeTaxContextTestCase(unittest.TestCase):
 		self.native_details.return_value = details
 		self.assertIs(context.get_party_details("Party", company=self.company), details)
 		self.select.assert_not_called()
+
+	def test_party_details_preserves_native_dates_and_form_flags(self):
+		self.native_details.return_value = {}
+		posting_date = date(2026, 10, 15)
+		bill_date = date(2026, 10, 14)
+		context.get_party_details(
+			"Party",
+			company=self.company,
+			posting_date=posting_date,
+			bill_date=bill_date,
+			ignore_permissions="0",
+			fetch_payment_terms_template="1",
+		)
+		args = self.native_details.call_args.args
+		self.assertEqual(args[4:6], (posting_date, bill_date))
+		self.assertEqual(args[9:11], ("0", "1"))
+		self.assertEqual(self.select.call_args.args[0], posting_date)
 
 	def test_empty_party_returns_native_result_without_normalizing(self):
 		details = {}

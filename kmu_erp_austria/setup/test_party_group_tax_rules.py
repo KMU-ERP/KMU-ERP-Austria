@@ -20,9 +20,12 @@ class GroupRuleDocument:
 		self.values = frappe._dict(values)
 		self.records = records
 		self.custom_fields = []
-		self.meta = SimpleNamespace(get_custom_fields=lambda: self.custom_fields)
+		self.meta = SimpleNamespace(get_custom_fields=self._get_custom_fields)
 		self.insert = Mock(side_effect=self._insert)
 		self.save = Mock(return_value=self)
+
+	def _get_custom_fields(self):
+		return self.custom_fields
 
 	def __getattr__(self, field):
 		return self.values.get(field)

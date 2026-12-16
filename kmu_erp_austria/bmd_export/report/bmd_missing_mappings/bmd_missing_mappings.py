@@ -35,13 +35,17 @@ def execute(filters=None):
 		try:
 			export_invoice(doctype, name, settings, profile, used_names)
 		except ValueError as exc:
-			issues = exc.errors if isinstance(exc, InvoiceValidationErrors) else [
-				{
-					"code": getattr(exc, "code", exc.__class__.__name__),
-					"message": str(exc),
-					"context": getattr(exc, "context", {}),
-				}
-			]
+			issues = (
+				exc.errors
+				if isinstance(exc, InvoiceValidationErrors)
+				else [
+					{
+						"code": getattr(exc, "code", exc.__class__.__name__),
+						"message": str(exc),
+						"context": getattr(exc, "context", {}),
+					}
+				]
+			)
 			posting_date = frappe.db.get_value(doctype, name, "posting_date")
 			for issue in issues:
 				rows.append(
@@ -54,8 +58,12 @@ def execute(filters=None):
 						"context": json.dumps(issue.get("context", {}), ensure_ascii=False, default=str),
 					}
 				)
-	return _columns(), rows, _(
-		"This report checks mappings, attachments and invoice accounting, including previously exported invoices. After correcting the issues, refresh the export preview. Further amount checks require valid mappings; CSV field checks run during file generation."
+	return (
+		_columns(),
+		rows,
+		_(
+			"This report checks mappings, attachments and invoice accounting, including previously exported invoices. After correcting the issues, refresh the export preview. Further amount checks require valid mappings; CSV field checks run during file generation."
+		),
 	)
 
 

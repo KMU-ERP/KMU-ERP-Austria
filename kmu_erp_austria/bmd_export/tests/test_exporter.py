@@ -67,24 +67,33 @@ class TestBMDExportAccountPreview(unittest.TestCase):
 		for bmd_account in ("5000", "5010"):
 			with self.subTest(bmd_account=bmd_account):
 				result = self.export(normalized, bmd_account)
-				self.assertEqual(result.account_preview, [{
-					"voucher_type": normalized.doctype,
-					"voucher_name": normalized.name,
-					"item_row": stock.row_name,
-					"item_code": stock.item_code,
-					"erpnext_account": stock.account,
-					"bmd_source_account": "5000 - Purchases - C",
-					"bmd_account": bmd_account,
-					"source_reason": "Item Default",
-				}])
+				self.assertEqual(
+					result.account_preview,
+					[
+						{
+							"voucher_type": normalized.doctype,
+							"voucher_name": normalized.name,
+							"item_row": stock.row_name,
+							"item_code": stock.item_code,
+							"erpnext_account": stock.account,
+							"bmd_source_account": "5000 - Purchases - C",
+							"bmd_account": bmd_account,
+							"source_reason": "Item Default",
+						}
+					],
+				)
 				self.assertEqual(result.rows[0]["gkonto"], bmd_account)
 				self.assertEqual(result.rows[0]["steuercode"], "2")
 				self.assertEqual(result.rows[0]["prozent"], Decimal("20"))
 				self.assertEqual(result.gross_total, Decimal("-120.00"))
 				self.assertEqual(result.tax_total, Decimal("20.00"))
-				self.assertEqual(result.used_mappings, {
-					"CONFIRMED-ACCOUNT-MAPPING", f"BMD-{bmd_account}",
-				})
+				self.assertEqual(
+					result.used_mappings,
+					{
+						"CONFIRMED-ACCOUNT-MAPPING",
+						f"BMD-{bmd_account}",
+					},
+				)
 		self.assertEqual(stock.account, "3310 - Stock Received But Not Billed - C")
 
 	def test_nonstock_preview_retains_invoice_account_as_source(self):

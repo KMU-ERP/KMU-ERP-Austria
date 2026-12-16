@@ -4,7 +4,7 @@
 """Shared native item profiles preserve exact rate exceptions and ordinary defaults."""
 
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import frappe
 
@@ -17,7 +17,10 @@ class ProfileDocument(frappe._dict):
 		super().__init__(values)
 		self.taxes = [frappe._dict(row) for row in self.get("taxes", [])]
 		self.name = f"{self.title} - AT"
-		self.insert = Mock(side_effect=lambda **kwargs: records.setdefault(self.name, self))
+		self._records = records
+
+	def insert(self, *, ignore_permissions):
+		return self._records.setdefault(self.name, self)
 
 
 class TestExactItemRateProfiles(unittest.TestCase):

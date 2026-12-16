@@ -26,7 +26,9 @@
 			const context =
 				error.context && typeof error.context === "object" && !Array.isArray(error.context)
 					? Object.fromEntries(
-							Object.entries(error.context).filter(([key]) => !invoice_fields.has(key))
+							Object.entries(error.context).filter(
+								([key]) => !invoice_fields.has(key)
+							)
 					  )
 					: {};
 			const key = bmd_export_error_key({
@@ -42,7 +44,11 @@
 					invoices: new Map(),
 				});
 			}
-			if (typeof error.voucher_type === "string" && error.voucher_type && error.voucher_name) {
+			if (
+				typeof error.voucher_type === "string" &&
+				error.voucher_type &&
+				error.voucher_name
+			) {
 				const invoice_key = JSON.stringify([error.voucher_type, error.voucher_name]);
 				tasks.get(key).invoices.set(invoice_key, {
 					doctype: error.voucher_type,
@@ -92,9 +98,9 @@
 					const label =
 						key === "party" && ["Customer", "Supplier"].includes(context.party_type)
 							? __(context.party_type)
-						: key === "erpnext_account" && context.invoice_account
-						? __("Export Mapping Account")
-						: Object.hasOwn(context_labels, key)
+							: key === "erpnext_account" && context.invoice_account
+							? __("Export Mapping Account")
+							: Object.hasOwn(context_labels, key)
 							? context_labels[key]
 							: key;
 					const display_value =
@@ -127,9 +133,15 @@
 				: setup_tasks.length && doc.status === "Invalid"
 				? __("Required setup before export")
 				: __("The export is blocked by validation errors.");
-		const setup_list = setup_tasks.length ? `<ol class="mb-0">${setup_tasks.join("")}</ol>` : "";
+		const setup_list = setup_tasks.length
+			? `<ol class="mb-0">${setup_tasks.join("")}</ol>`
+			: "";
 		const errors_list = validation_errors.length
-			? `${setup_tasks.length ? `<strong>${escape(__("Other validation errors"))}</strong>` : ""}
+			? `${
+					setup_tasks.length
+						? `<strong>${escape(__("Other validation errors"))}</strong>`
+						: ""
+			  }
 				<ul class="mb-0">${validation_errors.join("")}</ul>`
 			: "";
 		return `<div><strong>${escape(title)}</strong>
@@ -149,8 +161,10 @@
 	}
 
 	function bmd_export_mapping_link(error) {
-		if (["STOCK_ITEM_ACCOUNT_REQUIRED", "INVALID_STOCK_ITEM_ACCOUNT"].includes(error.code)
-			&& error.context.item_code) {
+		if (
+			["STOCK_ITEM_ACCOUNT_REQUIRED", "INVALID_STOCK_ITEM_ACCOUNT"].includes(error.code) &&
+			error.context.item_code
+		) {
 			return {
 				path: frappe.utils.get_form_link("Item", error.context.item_code),
 				label: "Review Item Account Default",
@@ -174,7 +188,11 @@
 		if (context.erpnext_account || error.code === "INVALID_MAPPING") {
 			return { path: "/desk/bmd-account-mapping", label: "Account Mappings" };
 		}
-		if (context.transaction_type || context.erp_tax_account || Object.hasOwn(context, "rate")) {
+		if (
+			context.transaction_type ||
+			context.erp_tax_account ||
+			Object.hasOwn(context, "rate")
+		) {
 			return { path: "/desk/bmd-tax-mapping", label: "Tax Mappings" };
 		}
 		if (

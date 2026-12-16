@@ -7,7 +7,7 @@ from typing import Any
 from frappe import _
 
 from kmu_erp_austria.bmd_export.services.mapping import MappingResolutionError, MappingResolver
-from kmu_erp_austria.bmd_export.services.models import NormalizedInvoice, NormalizedTax, ZERO
+from kmu_erp_austria.bmd_export.services.models import ZERO, NormalizedInvoice, NormalizedTax
 from kmu_erp_austria.bmd_export.services.transform import (
 	TransformError,
 	_tax_amount,

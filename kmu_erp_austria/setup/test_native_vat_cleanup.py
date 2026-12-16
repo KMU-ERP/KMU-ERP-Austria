@@ -11,30 +11,60 @@ from kmu_erp_austria.setup.company import KMU_CHART_OF_ACCOUNTS
 
 
 def document(**values):
-	return frappe._dict({
-		"company": "Austrian Company", "disabled": 0, "docstatus": 0, "save": Mock(),
-		"meta": SimpleNamespace(get_custom_fields=lambda: []), **values,
-	})
+	return frappe._dict(
+		{
+			"company": "Austrian Company",
+			"disabled": 0,
+			"docstatus": 0,
+			"save": Mock(),
+			"meta": SimpleNamespace(get_custom_fields=lambda: []),
+			**values,
+		}
+	)
 
 
 def native_account(**values):
-	return document(**{
-		"doctype": "Account", "name": "VAT - AT", "account_name": "VAT", "account_number": "",
-		"root_type": "Liability", "report_type": "Balance Sheet", "account_type": "Tax",
-		"is_group": 0, "tax_rate": 20, "parent_account": "Duties and Taxes - AT", **values,
-	})
+	return document(
+		**{
+			"doctype": "Account",
+			"name": "VAT - AT",
+			"account_name": "VAT",
+			"account_number": "",
+			"root_type": "Liability",
+			"report_type": "Balance Sheet",
+			"account_type": "Tax",
+			"is_group": 0,
+			"tax_rate": 20,
+			"parent_account": "Duties and Taxes - AT",
+			**values,
+		}
+	)
 
 
 def native_template(doctype="Item Tax Template", **values):
 	if doctype == "Item Tax Template":
 		tax = frappe._dict(tax_type="VAT - AT", tax_rate=20, not_applicable=0)
 	else:
-		tax = frappe._dict(account_head="VAT - AT", rate=20, charge_type="On Net Total",
-			description="VAT @ 20.0", cost_center="Main - AT", category="Total", add_deduct_tax="Add")
-	return document(**{
-		"doctype": doctype, "name": "Austria Tax - AT", "title": "Austria Tax", "tax_category": None,
-		"is_default": 0, "taxes": [tax], **values,
-	})
+		tax = frappe._dict(
+			account_head="VAT - AT",
+			rate=20,
+			charge_type="On Net Total",
+			description="VAT @ 20.0",
+			cost_center="Main - AT",
+			category="Total",
+			add_deduct_tax="Add",
+		)
+	return document(
+		**{
+			"doctype": doctype,
+			"name": "Austria Tax - AT",
+			"title": "Austria Tax",
+			"tax_category": None,
+			"is_default": 0,
+			"taxes": [tax],
+			**values,
+		}
+	)
 
 
 class NativeVatTestCase(unittest.TestCase):
@@ -44,48 +74,75 @@ class NativeVatTestCase(unittest.TestCase):
 		self.framework.ValidationError = frappe.ValidationError
 		self.framework.generate_hash.return_value = "fixed"
 		self.framework.get_cached_value.side_effect = lambda doctype, name, field: {
-			"cost_center": "Main - AT", "default_currency": "EUR",
+			"cost_center": "Main - AT",
+			"default_currency": "EUR",
 		}[field]
 		self.enterContext(patch.object(cleanup.click, "echo"))
 
 	def config(self, **values):
-		return frappe._dict({
-			"country": "Austria", "chart_of_accounts": KMU_CHART_OF_ACCOUNTS,
-			"create_chart_of_accounts_based_on": "Standard Template", "existing_company": None, **values,
-		})
+		return frappe._dict(
+			{
+				"country": "Austria",
+				"chart_of_accounts": KMU_CHART_OF_ACCOUNTS,
+				"create_chart_of_accounts_based_on": "Standard Template",
+				"existing_company": None,
+				**values,
+			}
+		)
 
 
 class TestNativeVatScopeAndRecognition(NativeVatTestCase):
 	def test_only_austrian_kmu_charts_and_alias_qualify(self):
 		for config, expected in (
-			(self.config(), True), (self.config(country="Österreich"), True),
-			(self.config(country="Germany"), False), (self.config(chart_of_accounts="Standard"), False),
-			(self.config(chart_of_accounts=None), False), (None, False),
+			(self.config(), True),
+			(self.config(country="Österreich"), True),
+			(self.config(country="Germany"), False),
+			(self.config(chart_of_accounts="Standard"), False),
+			(self.config(chart_of_accounts=None), False),
+			(None, False),
 		):
 			with self.subTest(config=config):
 				self.framework.db.get_value.return_value = config
 				self.assertEqual(cleanup._uses_kmu_chart("Austrian Company"), expected)
 
 	def test_inherited_effective_chart_matches_native_company_selection(self):
-		config = self.config(chart_of_accounts="", create_chart_of_accounts_based_on="Existing Company",
-			existing_company="Parent Company")
-		for parent_chart, expected in ((KMU_CHART_OF_ACCOUNTS, True), ("Other Austrian Chart", False), (None, False)):
+		config = self.config(
+			chart_of_accounts="",
+			create_chart_of_accounts_based_on="Existing Company",
+			existing_company="Parent Company",
+		)
+		for parent_chart, expected in (
+			(KMU_CHART_OF_ACCOUNTS, True),
+			("Other Austrian Chart", False),
+			(None, False),
+		):
 			with self.subTest(parent_chart=parent_chart):
 				self.framework.db.get_value.reset_mock()
 				self.framework.db.get_value.side_effect = [config, parent_chart]
 				self.assertEqual(cleanup._uses_kmu_chart("Austrian Company"), expected)
-				self.assertEqual(self.framework.db.get_value.call_args_list[-1],
-					call("Company", "Parent Company", "chart_of_accounts"))
+				self.assertEqual(
+					self.framework.db.get_value.call_args_list[-1],
+					call("Company", "Parent Company", "chart_of_accounts"),
+				)
 
 	def test_only_pristine_unnumbered_tax_leaf_with_original_positive_rate_qualifies(self):
 		for number in (None, ""):
 			self.assertTrue(cleanup._matches_native_vat_account(native_account(account_number=number)))
 		self.assertTrue(cleanup._matches_native_vat_account(native_account(account_currency="EUR")))
 		for field, value in (
-			("account_number", "3500"), ("account_number", "2500"), ("account_number", "35020"),
-			("account_name", "Custom VAT"), ("account_type", "Payable"), ("root_type", "Asset"),
-			("report_type", "Profit and Loss"), ("tax_rate", 0), ("tax_rate", 19), ("is_group", 1),
-			("balance_must_be", "Credit"), ("freeze_account", "Yes"), ("account_currency", "USD"),
+			("account_number", "3500"),
+			("account_number", "2500"),
+			("account_number", "35020"),
+			("account_name", "Custom VAT"),
+			("account_type", "Payable"),
+			("root_type", "Asset"),
+			("report_type", "Profit and Loss"),
+			("tax_rate", 0),
+			("tax_rate", 19),
+			("is_group", 1),
+			("balance_must_be", "Credit"),
+			("freeze_account", "Yes"),
+			("account_currency", "USD"),
 		):
 			with self.subTest(field=field, value=value):
 				self.assertFalse(cleanup._matches_native_vat_account(native_account(**{field: value})))
@@ -96,10 +153,20 @@ class TestNativeVatScopeAndRecognition(NativeVatTestCase):
 		self.assertFalse(cleanup._matches_native_vat_account(doc))
 
 	def test_native_item_and_both_native_document_templates_qualify(self):
-		for doctype in ("Item Tax Template", "Sales Taxes and Charges Template", "Purchase Taxes and Charges Template"):
+		for doctype in (
+			"Item Tax Template",
+			"Sales Taxes and Charges Template",
+			"Purchase Taxes and Charges Template",
+		):
 			with self.subTest(doctype=doctype):
-				self.assertTrue(cleanup._matches_native_vat_template(native_template(doctype), native_account()))
-				self.assertTrue(cleanup._matches_native_vat_template(native_template(doctype, is_default=1), native_account()))
+				self.assertTrue(
+					cleanup._matches_native_vat_template(native_template(doctype), native_account())
+				)
+				self.assertTrue(
+					cleanup._matches_native_vat_template(
+						native_template(doctype, is_default=1), native_account()
+					)
+				)
 
 	def test_modified_item_templates_are_preserved(self):
 		for field, value in (("tax_type", "3500 - AT"), ("tax_rate", 10), ("not_applicable", 1)):
@@ -110,11 +177,19 @@ class TestNativeVatScopeAndRecognition(NativeVatTestCase):
 
 	def test_customized_header_amounts_categories_and_purchase_directions_are_preserved(self):
 		for field, value in (
-			("rate", 10), ("account_head", "3500 - AT"), ("description", "Special VAT"),
-			("cost_center", "Other division - AT"), ("charge_type", "Actual"),
-			("included_in_print_rate", 1), ("included_in_paid_amount", 1), ("project", "Project A"),
-			("tax_amount", 20), ("base_tax_amount", 20), ("item_wise_tax_detail", '{"ITEM":[20,20]}'),
-			("add_deduct_tax", "Deduct"), ("category", "Valuation"),
+			("rate", 10),
+			("account_head", "3500 - AT"),
+			("description", "Special VAT"),
+			("cost_center", "Other division - AT"),
+			("charge_type", "Actual"),
+			("included_in_print_rate", 1),
+			("included_in_paid_amount", 1),
+			("project", "Project A"),
+			("tax_amount", 20),
+			("base_tax_amount", 20),
+			("item_wise_tax_detail", '{"ITEM":[20,20]}'),
+			("add_deduct_tax", "Deduct"),
+			("category", "Valuation"),
 		):
 			with self.subTest(field=field):
 				doc = native_template("Purchase Taxes and Charges Template")
@@ -122,7 +197,15 @@ class TestNativeVatScopeAndRecognition(NativeVatTestCase):
 				self.assertFalse(cleanup._matches_native_vat_template(doc, native_account()))
 
 	def test_foreign_modified_duplicate_empty_and_custom_template_shapes_are_preserved(self):
-		for change in ("foreign_company", "title", "category", "duplicate", "empty", "custom_header", "custom_row"):
+		for change in (
+			"foreign_company",
+			"title",
+			"category",
+			"duplicate",
+			"empty",
+			"custom_header",
+			"custom_row",
+		):
 			with self.subTest(change=change):
 				doc = native_template("Sales Taxes and Charges Template")
 				if change == "foreign_company":
@@ -137,7 +220,9 @@ class TestNativeVatScopeAndRecognition(NativeVatTestCase):
 					doc.taxes = []
 				else:
 					target = doc if change == "custom_header" else doc.taxes[0]
-					target.meta = SimpleNamespace(get_custom_fields=lambda: [SimpleNamespace(fieldname="custom_value")])
+					target.meta = SimpleNamespace(
+						get_custom_fields=lambda: [SimpleNamespace(fieldname="custom_value")]
+					)
 					target.custom_value = "Custom"
 				self.assertFalse(cleanup._matches_native_vat_template(doc, native_account()))
 
@@ -147,7 +232,11 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		super().setUp()
 		self.account = native_account()
 		self.documents = {(self.account.doctype, self.account.name): self.account}
-		for doctype in ("Item Tax Template", "Sales Taxes and Charges Template", "Purchase Taxes and Charges Template"):
+		for doctype in (
+			"Item Tax Template",
+			"Sales Taxes and Charges Template",
+			"Purchase Taxes and Charges Template",
+		):
 			doc = native_template(doctype)
 			self.documents[(doctype, doc.name)] = doc
 		self.history = set()
@@ -159,15 +248,23 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		self.framework.db.get_value.side_effect = self.get_value
 		self.framework.db.exists.side_effect = self.exists
 		self.framework.delete_doc.side_effect = self.delete_document
-		self.framework.get_meta.return_value = SimpleNamespace(has_field=lambda field: field == "disabled", issingle=False)
+		self.framework.get_meta.return_value = SimpleNamespace(
+			has_field=lambda field: field == "disabled", issingle=False
+		)
 		self.enterContext(patch.object(cleanup, "_get_linked_references", side_effect=self.references))
 
 	def get_all(self, doctype, filters, *, pluck):
 		self.assertEqual(pluck, "name")
-		if self.orphan_headers and doctype in ("Sales Taxes and Charges Template", "Purchase Taxes and Charges Template"):
+		if self.orphan_headers and doctype in (
+			"Sales Taxes and Charges Template",
+			"Purchase Taxes and Charges Template",
+		):
 			return ["Missing Austria Tax parent"]
-		return [name for (kind, name), doc in self.documents.items()
-			if kind == doctype and all(doc.get(field) == value for field, value in filters.items())]
+		return [
+			name
+			for (kind, name), doc in self.documents.items()
+			if kind == doctype and all(doc.get(field) == value for field, value in filters.items())
+		]
 
 	def get_value(self, doctype, name, fields, *, as_dict=False):
 		if doctype == "Company":
@@ -183,9 +280,12 @@ class TestNativeVatRetirement(NativeVatTestCase):
 	def references(self, doc):
 		links = list(self.extra_references.get((doc.doctype, doc.name), []))
 		if doc.doctype == "Account":
-			links.extend({"reference_doctype": kind, "reference_docname": name}
-				for (kind, name), template in self.documents.items() if kind.endswith("Template")
-				and any(row.get("tax_type", row.get("account_head")) == doc.name for row in template.taxes))
+			links.extend(
+				{"reference_doctype": kind, "reference_docname": name}
+				for (kind, name), template in self.documents.items()
+				if kind.endswith("Template")
+				and any(row.get("tax_type", row.get("account_head")) == doc.name for row in template.taxes)
+			)
 			if self.ledger_count:
 				links.append({"reference_doctype": "GL Entry", "reference_docname": "Historical GL"})
 		return links
@@ -198,17 +298,24 @@ class TestNativeVatRetirement(NativeVatTestCase):
 
 	def add_reference(self, doc, doctype, *, disabled=0, docstatus=0):
 		name = "Linked active configuration"
-		self.documents[(doctype, name)] = document(doctype=doctype, name=name, disabled=disabled, docstatus=docstatus)
-		self.extra_references[(doc.doctype, doc.name)] = [{"reference_doctype": doctype, "reference_docname": name}]
+		self.documents[(doctype, name)] = document(
+			doctype=doctype, name=name, disabled=disabled, docstatus=docstatus
+		)
+		self.extra_references[(doc.doctype, doc.name)] = [
+			{"reference_doctype": doctype, "reference_docname": name}
+		]
 
 	def test_unused_native_templates_are_deleted_before_unused_vat_account(self):
 		cleanup.retire_native_vat_setup(self.account.company)
-		self.assertEqual(self.framework.delete_doc.call_args_list, [
-			call("Item Tax Template", "Austria Tax - AT", ignore_permissions=True),
-			call("Sales Taxes and Charges Template", "Austria Tax - AT", ignore_permissions=True),
-			call("Purchase Taxes and Charges Template", "Austria Tax - AT", ignore_permissions=True),
-			call("Account", "VAT - AT", ignore_permissions=True),
-		])
+		self.assertEqual(
+			self.framework.delete_doc.call_args_list,
+			[
+				call("Item Tax Template", "Austria Tax - AT", ignore_permissions=True),
+				call("Sales Taxes and Charges Template", "Austria Tax - AT", ignore_permissions=True),
+				call("Purchase Taxes and Charges Template", "Austria Tax - AT", ignore_permissions=True),
+				call("Account", "VAT - AT", ignore_permissions=True),
+			],
+		)
 		self.assertFalse(self.documents)
 		self.framework.db.commit.assert_not_called()
 		self.framework.db.delete.assert_not_called()
@@ -232,8 +339,13 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		cleanup.retire_native_vat_setup(self.account.company)
 		self.assertEqual((doc.disabled, self.account.disabled, self.account.tax_rate), (1, 1, 20))
 		self.assertEqual(dict(reference), before)
-		self.assertNotIn(call(doc.doctype, doc.name, ignore_permissions=True), self.framework.delete_doc.call_args_list)
-		self.assertNotIn(call("Account", self.account.name, ignore_permissions=True), self.framework.delete_doc.call_args_list)
+		self.assertNotIn(
+			call(doc.doctype, doc.name, ignore_permissions=True), self.framework.delete_doc.call_args_list
+		)
+		self.assertNotIn(
+			call("Account", self.account.name, ignore_permissions=True),
+			self.framework.delete_doc.call_args_list,
+		)
 		self.framework.db.set_value.assert_not_called()
 
 	def test_historical_ledger_retains_disabled_vat_and_original_rate_without_ledger_writes(self):
@@ -241,7 +353,9 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		cleanup.retire_native_vat_setup(self.account.company)
 		self.assertEqual((self.account.disabled, self.account.tax_rate), (1, 20))
 		self.account.save.assert_called_once_with(ignore_permissions=True)
-		self.assertNotIn(call("Account", "VAT - AT", ignore_permissions=True), self.framework.delete_doc.call_args_list)
+		self.assertNotIn(
+			call("Account", "VAT - AT", ignore_permissions=True), self.framework.delete_doc.call_args_list
+		)
 		self.framework.db.set_value.assert_not_called()
 		self.framework.db.delete.assert_not_called()
 		self.framework.db.commit.assert_not_called()
@@ -267,8 +381,12 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		self.assertEqual((doc.disabled, self.account.disabled), (0, 0))
 		doc.save.assert_not_called()
 		self.account.save.assert_not_called()
-		self.assertNotIn(call(doc.doctype, doc.name, ignore_permissions=True), self.framework.delete_doc.call_args_list)
-		self.assertNotIn(call("Account", "VAT - AT", ignore_permissions=True), self.framework.delete_doc.call_args_list)
+		self.assertNotIn(
+			call(doc.doctype, doc.name, ignore_permissions=True), self.framework.delete_doc.call_args_list
+		)
+		self.assertNotIn(
+			call("Account", "VAT - AT", ignore_permissions=True), self.framework.delete_doc.call_args_list
+		)
 
 	def test_active_rule_preserves_its_native_header_and_account(self):
 		doc = self.documents[("Sales Taxes and Charges Template", "Austria Tax - AT")]
@@ -292,8 +410,15 @@ class TestNativeVatRetirement(NativeVatTestCase):
 		self.orphan_headers = True
 		self.ledger_count = 4
 		cleanup.retire_native_vat_setup(self.account.company)
-		self.assertFalse(any(args[0][1] == "Missing Austria Tax parent" for args in self.framework.get_doc.call_args_list))
-		self.assertFalse(any(args[0][1] == "Missing Austria Tax parent" for args in self.framework.delete_doc.call_args_list))
+		self.assertFalse(
+			any(args[0][1] == "Missing Austria Tax parent" for args in self.framework.get_doc.call_args_list)
+		)
+		self.assertFalse(
+			any(
+				args[0][1] == "Missing Austria Tax parent"
+				for args in self.framework.delete_doc.call_args_list
+			)
+		)
 		self.framework.db.delete.assert_not_called()
 		self.assertEqual((self.account.disabled, self.account.tax_rate), (1, 20))
 

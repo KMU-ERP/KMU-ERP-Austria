@@ -4,7 +4,6 @@ import frappe
 
 from kmu_erp_austria.setup.tax_setup import ensure_tax_configuration
 
-
 KMU_CHART_OF_ACCOUNTS = "KMU Österreich - Standard Kontenplan"
 
 

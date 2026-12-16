@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from pathlib import Path
 
 import click
 import frappe
@@ -42,11 +43,10 @@ PREVIOUS_TAX_TEMPLATE_DIGESTS = {
 
 def _ensure_tax_summary_template():
 	"""Seed the editable shared field template before any layout references it."""
-	with open(
-		frappe.get_app_path("kmu_erp_austria", "templates/print_formats", "kmu_tax_summary.html"),
-		encoding="utf-8",
-	) as source:
-		html = source.read()
+	template_path = Path(
+		frappe.get_app_path("kmu_erp_austria", "templates", "print_formats", "kmu_tax_summary.html")
+	)
+	html = template_path.read_text(encoding="utf-8")
 	values = {
 		"doctype": "Print Format Field Template",
 		"name": TAX_SUMMARY_TEMPLATE,

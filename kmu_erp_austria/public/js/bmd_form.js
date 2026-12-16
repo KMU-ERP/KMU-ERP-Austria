@@ -31,9 +31,22 @@ bmd_form_doctypes.forEach((doctype) => {
 			if (doctype === "Account Suggestion Rule") {
 				frm.set_query("account", () => ({
 					filters: {
-						company: frm.doc.company || "", root_type: "Expense", report_type: "Profit and Loss",
-						is_group: 0, disabled: 0,
-						account_type: ["not in", ["Tax", "Stock", "Stock Adjustment", "Stock Received But Not Billed", "Expenses Included In Valuation", "Expenses Included In Asset Valuation"]],
+						company: frm.doc.company || "",
+						root_type: "Expense",
+						report_type: "Profit and Loss",
+						is_group: 0,
+						disabled: 0,
+						account_type: [
+							"not in",
+							[
+								"Tax",
+								"Stock",
+								"Stock Adjustment",
+								"Stock Received But Not Billed",
+								"Expenses Included In Valuation",
+								"Expenses Included In Asset Valuation",
+							],
+						],
 					},
 				}));
 			}
@@ -51,9 +64,10 @@ bmd_form_doctypes.forEach((doctype) => {
 						merge_duplicates(results).map((item) => {
 							if (item.action || !item.value || !item.description) return item;
 							const prefix = `${item.value}, `;
-							const description = item.description === item.value
-								? ""
-								: item.description.startsWith(prefix)
+							const description =
+								item.description === item.value
+									? ""
+									: item.description.startsWith(prefix)
 									? item.description.slice(prefix.length)
 									: item.description;
 							return { ...item, description };
@@ -80,7 +94,9 @@ bmd_form_doctypes.forEach((doctype) => {
 			apply_bmd_form_style(frm);
 			frappe.bmd_mapping_help?.attach(frm);
 			if (doctype === "BMD Tax Mapping") {
-				frm.add_custom_button(__("Manage BMD Tax Codes"), () => frappe.set_route("List", "BMD Tax Code"));
+				frm.add_custom_button(__("Manage BMD Tax Codes"), () =>
+					frappe.set_route("List", "BMD Tax Code")
+				);
 			}
 		},
 	});

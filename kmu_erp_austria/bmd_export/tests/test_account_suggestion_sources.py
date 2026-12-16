@@ -8,19 +8,29 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from kmu_erp_austria.bmd_export.doctype.account_suggestion_source.account_suggestion_source import AccountSuggestionSource
+from kmu_erp_austria.bmd_export.doctype.account_suggestion_source.account_suggestion_source import (
+	AccountSuggestionSource,
+)
 from kmu_erp_austria.bmd_export.services import account_suggestion_sources as sources
 
 
 def source(name="usp_gwg", **values):
-	return frappe._dict({
-		"name": name, "source_key": name, "title": "GWG", "publisher": "BMF / USP",
-		"url": "https://www.usp.gv.at/gwg.html", "document_reference": "GWG threshold",
-		"source_version": "Content date 1 January 2026", "source_date": date(2026, 1, 1),
-		"reviewed_on": date(2026, 10, 7), "review_due_on": date(2027, 10, 7),
-		"summary": "Explains acquisition costs without prescribing account numbers.",
-		**values,
-	})
+	return frappe._dict(
+		{
+			"name": name,
+			"source_key": name,
+			"title": "GWG",
+			"publisher": "BMF / USP",
+			"url": "https://www.usp.gv.at/gwg.html",
+			"document_reference": "GWG threshold",
+			"source_version": "Content date 1 January 2026",
+			"source_date": date(2026, 1, 1),
+			"reviewed_on": date(2026, 10, 7),
+			"review_due_on": date(2027, 10, 7),
+			"summary": "Explains acquisition costs without prescribing account numbers.",
+			**values,
+		}
+	)
 
 
 class TestAccountSuggestionSourceValidation(unittest.TestCase):
@@ -30,15 +40,28 @@ class TestAccountSuggestionSourceValidation(unittest.TestCase):
 		self.enterContext(patch.object(frappe, "throw", side_effect=frappe.ValidationError))
 
 	def test_http_source_links_are_trimmed_and_keep_document_fragments(self):
-		self.assertEqual(sources.validate_source_url(" https://ksw.or.at/ekr.pdf#page=2 "), "https://ksw.or.at/ekr.pdf#page=2")
-		self.assertEqual(sources.validate_source_url("http://example.org/document"), "http://example.org/document")
+		self.assertEqual(
+			sources.validate_source_url(" https://ksw.or.at/ekr.pdf#page=2 "),
+			"https://ksw.or.at/ekr.pdf#page=2",
+		)
+		self.assertEqual(
+			sources.validate_source_url("http://example.org/document"), "http://example.org/document"
+		)
 
 	def test_unsafe_links_and_malformed_ports_are_rejected(self):
 		for value in (
-			"javascript:alert(1)", "data:text/html,test", "//example.org/", "file:///tmp/doc.pdf",
-			"https://user:secret@example.org/", "https:///missing-host", "https://example.org\n/path",
-			"https://example.org/path with spaces", "https://example.org\\path", "https://example.org:invalid/",
-			"https://[bad-ipv6", "https://example.org/" + "a" * 2050,
+			"javascript:alert(1)",
+			"data:text/html,test",
+			"//example.org/",
+			"file:///tmp/doc.pdf",
+			"https://user:secret@example.org/",
+			"https:///missing-host",
+			"https://example.org\n/path",
+			"https://example.org/path with spaces",
+			"https://example.org\\path",
+			"https://example.org:invalid/",
+			"https://[bad-ipv6",
+			"https://example.org/" + "a" * 2050,
 		):
 			with self.subTest(value=value[:80]), self.assertRaises(frappe.ValidationError):
 				sources.validate_source_url(value)
@@ -50,12 +73,17 @@ class TestAccountSuggestionSourceValidation(unittest.TestCase):
 				sources.validate_source_key(key)
 
 	def test_review_dates_allow_unknown_publication_day_and_overdue_reviews(self):
-		sources.validate_source_dates(frappe._dict(source_date=None, reviewed_on="2025-10-07", review_due_on="2026-10-06"))
-		sources.validate_source_dates(frappe._dict(source_date="2026-01-01", reviewed_on="2026-10-07", review_due_on="2027-10-07"))
+		sources.validate_source_dates(
+			frappe._dict(source_date=None, reviewed_on="2025-10-07", review_due_on="2026-10-06")
+		)
+		sources.validate_source_dates(
+			frappe._dict(source_date="2026-01-01", reviewed_on="2026-10-07", review_due_on="2027-10-07")
+		)
 
 	def test_review_dates_reject_false_future_or_inconsistent_verification(self):
 		for values in (
-			{"source_date": "2026-10-08"}, {"reviewed_on": "2026-10-08"},
+			{"source_date": "2026-10-08"},
+			{"reviewed_on": "2026-10-08"},
 			{"source_date": "2026-10-07", "reviewed_on": "2026-10-06"},
 			{"review_due_on": "2027-10-07"},
 			{"reviewed_on": "2026-10-07", "review_due_on": "2026-10-06"},
@@ -76,13 +104,17 @@ class TestAccountSuggestionSourceEvidence(unittest.TestCase):
 		self.permissions = self.enterContext(patch.object(frappe, "has_permission", return_value=True))
 		self.doc = Mock()
 		self.doc.has_permission.return_value = True
-		self.links = [frappe._dict(source="usp_gwg", reference="Acquisition cost including non-deductible VAT")]
+		self.links = [
+			frappe._dict(source="usp_gwg", reference="Acquisition cost including non-deductible VAT")
+		]
 		self.doc.get.side_effect = lambda field: self.links if field == "sources" else None
 		self.get_doc = self.enterContext(patch.object(frappe, "get_doc", return_value=self.doc))
 		self.get_list = self.enterContext(patch.object(frappe, "get_list", return_value=[source()]))
 
 	def test_evidence_has_only_persisted_readable_links_and_iso_dates(self):
-		result = sources.get_rule_evidence({"name": "RULE-1", "sources": [{"source": "untrusted-client-source"}]})
+		result = sources.get_rule_evidence(
+			{"name": "RULE-1", "sources": [{"source": "untrusted-client-source"}]}
+		)
 		self.get_doc.assert_called_once_with("Account Suggestion Rule", "RULE-1")
 		query = self.get_list.call_args.kwargs
 		self.assertEqual(query["filters"], {"name": ["in", ["usp_gwg"]], "enabled": 1})
@@ -123,8 +155,10 @@ class TestAccountSuggestionSourceEvidence(unittest.TestCase):
 
 	def test_ai_evidence_excludes_stale_unreviewed_empty_or_future_verified_sources(self):
 		self.get_list.return_value = [
-			source(), source("stale", review_due_on=date(2026, 10, 6)),
-			source("unreviewed", reviewed_on=None), source("future", reviewed_on=date(2026, 10, 8)),
+			source(),
+			source("stale", review_due_on=date(2026, 10, 6)),
+			source("unreviewed", reviewed_on=None),
+			source("future", reviewed_on=date(2026, 10, 8)),
 			source("empty", summary="  "),
 		]
 		result = sources.get_ai_source_evidence()
@@ -153,17 +187,22 @@ class TestAccountSuggestionSourceSeeding(unittest.TestCase):
 	def test_install_is_idempotent_and_preserves_disabled_edited_reviewed_sources(self):
 		catalog = [{"source_key": "ksw_ekr", "title": "KSW", "enabled": 1, "reviewed_on": "2026-10-07"}]
 		stored = {}
+
 		def exists(doctype, name):
 			return True if doctype == "DocType" else name in stored
+
 		def create(values):
 			doc = Mock(name="Source document")
 			doc.name = values["source_key"]
+
 			def insert(**kwargs):
 				self.assertEqual(kwargs, {"ignore_permissions": True})
 				stored[doc.name] = deepcopy(values)
 				return doc
+
 			doc.insert.side_effect = insert
 			return doc
+
 		with (
 			patch.object(frappe.db, "exists", side_effect=exists),
 			patch.object(frappe, "get_app_path", return_value="/not-read-from-disk/catalog.json"),
@@ -179,6 +218,9 @@ class TestAccountSuggestionSourceSeeding(unittest.TestCase):
 		self.assertEqual(stored["ksw_ekr"]["reviewed_on"], "2026-10-01")
 
 	def test_missing_schema_does_not_seed_before_doctype_sync(self):
-		with patch.object(frappe.db, "exists", return_value=False), patch.object(frappe, "get_doc") as get_doc:
+		with (
+			patch.object(frappe.db, "exists", return_value=False),
+			patch.object(frappe, "get_doc") as get_doc,
+		):
 			self.assertEqual(sources.ensure_account_suggestion_sources(), [])
 		get_doc.assert_not_called()

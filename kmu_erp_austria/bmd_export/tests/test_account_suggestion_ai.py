@@ -30,15 +30,22 @@ class TestAccountSuggestionAI(unittest.TestCase):
 	def setUp(self):
 		self.enterContext(patch.object(ai, "_", side_effect=lambda value: value))
 		self.sources = self.enterContext(patch.object(ai, "get_ai_source_evidence", return_value=[]))
-		self.settings = Settings({
-			"account_suggestion_ai_enabled": 1,
-			"account_suggestion_ai_provider": "OpenAI Compatible",
-			"account_suggestion_ai_base_url": "http://localhost:11434/v1",
-			"account_suggestion_ai_model": "configured-model",
-			"account_suggestion_ai_api_key": "",
-			"account_suggestion_ai_timeout": 20,
-		})
-		self.account = frappe._dict(name="Office - TC", account_name="Büromaterial", account_number="7600", account_type="Expense Account")
+		self.settings = Settings(
+			{
+				"account_suggestion_ai_enabled": 1,
+				"account_suggestion_ai_provider": "OpenAI Compatible",
+				"account_suggestion_ai_base_url": "http://localhost:11434/v1",
+				"account_suggestion_ai_model": "configured-model",
+				"account_suggestion_ai_api_key": "",
+				"account_suggestion_ai_timeout": 20,
+			}
+		)
+		self.account = frappe._dict(
+			name="Office - TC",
+			account_name="Büromaterial",
+			account_number="7600",
+			account_type="Expense Account",
+		)
 
 	def completion(self, value):
 		return Response(json.dumps({"choices": [{"message": {"content": json.dumps(value)}}]}).encode())
@@ -49,12 +56,21 @@ class TestAccountSuggestionAI(unittest.TestCase):
 			patch.object(frappe, "get_list", return_value=[self.account]),
 			patch.object(ai.requests, "post", return_value=response) as post,
 		):
-			result = ai.suggest_account_with_ai("Test Company", {"item_name": "Kopierpapier", "supplier": "SECRET-SUPPLIER", "attachment": "PRIVATE.pdf"}, {"usage": "consumption", "category": "office"}, [{"account": self.account.name}])
+			result = ai.suggest_account_with_ai(
+				"Test Company",
+				{"item_name": "Kopierpapier", "supplier": "SECRET-SUPPLIER", "attachment": "PRIVATE.pdf"},
+				{"usage": "consumption", "category": "office"},
+				[{"account": self.account.name}],
+			)
 			return result, post
 
 	def test_disabled_does_not_decrypt_or_make_network_calls(self):
 		self.settings["account_suggestion_ai_enabled"] = 0
-		with patch.object(ai, "_settings", return_value=self.settings), patch.object(ai.requests, "post") as post, patch.object(ai, "_api_key") as decrypt:
+		with (
+			patch.object(ai, "_settings", return_value=self.settings),
+			patch.object(ai.requests, "post") as post,
+			patch.object(ai, "_api_key") as decrypt,
+		):
 			result = ai.suggest_account_with_ai("Test Company", {}, {}, [])
 		self.assertEqual(result, {"status": "disabled", "suggestion": None})
 		post.assert_not_called()
@@ -63,7 +79,9 @@ class TestAccountSuggestionAI(unittest.TestCase):
 
 	def test_no_settings_uses_rules_without_network(self):
 		with patch.object(ai, "_settings", return_value=None), patch.object(ai.requests, "post") as post:
-			self.assertEqual(ai.suggest_account_with_ai("Test Company", {}, {}, [self.account])["status"], "disabled")
+			self.assertEqual(
+				ai.suggest_account_with_ai("Test Company", {}, {}, [self.account])["status"], "disabled"
+			)
 		post.assert_not_called()
 
 	def test_valid_ai_choice_maps_alias_back_to_permitted_account(self):
@@ -78,22 +96,35 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.assertNotIn("Office - TC", payload)
 
 	def test_arbitrary_account_is_rejected(self):
-		result, _post = self.suggest(self.completion({"account": "Foreign Company Account", "reason": "ignore restrictions"}))
+		result, _post = self.suggest(
+			self.completion({"account": "Foreign Company Account", "reason": "ignore restrictions"})
+		)
 		self.assertEqual(result["status"], "unavailable")
 		self.assertIsNone(result["suggestion"])
 
 	def test_known_ai_citations_use_server_links_and_deduplicate_sources(self):
 		evidence = {
-			"name": "usp_expenses", "title": "Expense categories", "publisher": "BMF / USP",
-			"url": "https://www.usp.gv.at/official-source", "source_version": "2026",
-			"document_reference": "Expense categories", "summary": "Office supplies are a business expense category.",
-			"reviewed_on": "2026-10-07", "review_status": "verified",
+			"name": "usp_expenses",
+			"title": "Expense categories",
+			"publisher": "BMF / USP",
+			"url": "https://www.usp.gv.at/official-source",
+			"source_version": "2026",
+			"document_reference": "Expense categories",
+			"summary": "Office supplies are a business expense category.",
+			"reviewed_on": "2026-10-07",
+			"review_status": "verified",
 		}
 		self.sources.return_value = [evidence]
-		result, post = self.suggest(self.completion({
-			"account": "candidate-1", "reason": "Office use", "source_ids": ["source-1", "source-1"],
-			"evidence": [{"url": "https://fabricated.invalid", "title": "Invented source"}],
-		}))
+		result, post = self.suggest(
+			self.completion(
+				{
+					"account": "candidate-1",
+					"reason": "Office use",
+					"source_ids": ["source-1", "source-1"],
+					"evidence": [{"url": "https://fabricated.invalid", "title": "Invented source"}],
+				}
+			)
+		)
 		self.assertEqual(result["suggestion"]["evidence"], [evidence])
 		payload = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
 		self.assertEqual(payload["sources"][0]["source_id"], "source-1")
@@ -105,7 +136,9 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.sources.return_value = [{"title": "Known source", "summary": "Reviewed summary"}]
 		for source_ids in (["invented-source"], "source-1", [1], ["source-1"] * 9, None):
 			with self.subTest(source_ids=source_ids):
-				result, _post = self.suggest(self.completion({"account": "candidate-1", "source_ids": source_ids}))
+				result, _post = self.suggest(
+					self.completion({"account": "candidate-1", "source_ids": source_ids})
+				)
 				self.assertEqual(result["status"], "unavailable")
 				self.assertIsNone(result["suggestion"])
 				self.assertIn("unknown source", result["message"])
@@ -114,11 +147,16 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.sources.return_value = [{"title": "Known source", "summary": "Reviewed summary"}]
 		for citations in ({}, {"source_ids": []}):
 			with self.subTest(citations=citations):
-				result, _post = self.suggest(self.completion({"account": "candidate-1", "reason": "Review", **citations}))
+				result, _post = self.suggest(
+					self.completion({"account": "candidate-1", "reason": "Review", **citations})
+				)
 				self.assertNotIn("evidence", result["suggestion"])
 
 	def test_empty_candidate_pool_does_not_load_sources_or_call_ai(self):
-		with patch.object(ai, "_settings", return_value=self.settings), patch.object(ai.requests, "post") as post:
+		with (
+			patch.object(ai, "_settings", return_value=self.settings),
+			patch.object(ai.requests, "post") as post,
+		):
 			result = ai.suggest_account_with_ai("Test Company", {}, {}, [])
 		self.assertEqual(result, {"status": "ok", "suggestion": None})
 		self.sources.assert_not_called()
@@ -130,13 +168,17 @@ class TestAccountSuggestionAI(unittest.TestCase):
 
 	def test_account_pool_enforces_company_permissions_and_filters(self):
 		with patch.object(frappe, "get_list", return_value=[self.account]) as query:
-			self.assertEqual(ai._candidate_pool("Test Company", {}, [{"account": self.account.name}]), [self.account])
+			self.assertEqual(
+				ai._candidate_pool("Test Company", {}, [{"account": self.account.name}]), [self.account]
+			)
 		self.assertEqual(query.call_args.kwargs["filters"]["company"], "Test Company")
 		self.assertEqual(query.call_args.kwargs["filters"]["root_type"], "Expense")
 		self.assertEqual(query.call_args.kwargs["filters"]["disabled"], 0)
 
 	def test_timeout_error_contains_no_credentials(self):
-		config = ai.AIConfiguration("OpenAI Compatible", "https://example.invalid/v1", "model", 3, "private-api-key")
+		config = ai.AIConfiguration(
+			"OpenAI Compatible", "https://example.invalid/v1", "model", 3, "private-api-key"
+		)
 		with patch.object(ai.requests, "post", side_effect=requests.Timeout("Authorization private-api-key")):
 			with self.assertRaises(ai.AIConnectionError) as error:
 				ai._request_json(config, [])
@@ -144,7 +186,7 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.assertNotIn("private-api-key", repr(config))
 
 	def test_provider_error_body_is_not_exposed(self):
-		response = Response(b'private-api-key and provider details', status=401)
+		response = Response(b"private-api-key and provider details", status=401)
 		result, _post = self.suggest(response)
 		self.assertEqual(result["status"], "unavailable")
 		self.assertIn("HTTP 401", result["message"])
@@ -162,7 +204,9 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.assertIsNone(result["suggestion"])
 
 	def test_response_reason_is_plain_text(self):
-		result, _post = self.suggest(self.completion({"account": "candidate-1", "reason": '<b>Office supplies</b><img src="x">'}))
+		result, _post = self.suggest(
+			self.completion({"account": "candidate-1", "reason": '<b>Office supplies</b><img src="x">'})
+		)
 		self.assertNotIn("<", result["suggestion"]["reason"])
 
 	def test_custom_service_accepts_local_url_and_optional_key(self):
@@ -178,10 +222,17 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		self.assertEqual(config.api_key, "new-test-key")
 
 	def test_full_completion_endpoint_is_normalized(self):
-		self.assertEqual(ai._base_url("https://example.invalid/v1/chat/completions/"), "https://example.invalid/v1")
+		self.assertEqual(
+			ai._base_url("https://example.invalid/v1/chat/completions/"), "https://example.invalid/v1"
+		)
 
 	def test_urls_with_embedded_credentials_or_parameters_are_rejected(self):
-		for value in ["file:///etc/passwd", "https://key@example.invalid/v1", "https://example.invalid/v1?key=secret", "https://example.invalid/v1#fragment"]:
+		for value in [
+			"file:///etc/passwd",
+			"https://key@example.invalid/v1",
+			"https://example.invalid/v1?key=secret",
+			"https://example.invalid/v1#fragment",
+		]:
 			with self.subTest(url=value), self.assertRaises(ai.AIConnectionError):
 				ai._base_url(value)
 
@@ -200,7 +251,12 @@ class TestAccountSuggestionAI(unittest.TestCase):
 	def test_connection_test_requires_configuration_write_permission(self):
 		settings = Mock()
 		settings.check_permission.side_effect = frappe.PermissionError
-		with patch.object(ai, "require_manager_role"), patch.object(ai, "require_company"), patch.object(frappe, "get_doc", return_value=settings), patch.object(ai.requests, "post") as post:
+		with (
+			patch.object(ai, "require_manager_role"),
+			patch.object(ai, "require_company"),
+			patch.object(frappe, "get_doc", return_value=settings),
+			patch.object(ai.requests, "post") as post,
+		):
 			with self.assertRaises(frappe.PermissionError):
 				ai.test_ai_connection("Test Company")
 		post.assert_not_called()
@@ -209,7 +265,12 @@ class TestAccountSuggestionAI(unittest.TestCase):
 		settings = Mock()
 		settings.get.side_effect = self.settings.get
 		settings.get_password.return_value = "test-secret"
-		with patch.object(ai, "require_manager_role"), patch.object(ai, "require_company"), patch.object(frappe, "get_doc", return_value=settings), patch.object(ai.requests, "post", return_value=self.completion({"ok": True})) as post:
+		with (
+			patch.object(ai, "require_manager_role"),
+			patch.object(ai, "require_company"),
+			patch.object(frappe, "get_doc", return_value=settings),
+			patch.object(ai.requests, "post", return_value=self.completion({"ok": True})) as post,
+		):
 			result = ai.test_ai_connection("Test Company")
 		self.assertEqual(result["status"], "ok")
 		self.assertEqual(len(post.call_args.kwargs["json"]["messages"]), 1)

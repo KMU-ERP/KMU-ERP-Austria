@@ -9,11 +9,19 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, nowdate
 
-
 SOURCE_DOCTYPE = "Account Suggestion Source"
 SOURCE_FIELDS = [
-	"name", "source_key", "title", "publisher", "url", "document_reference",
-	"source_version", "source_date", "reviewed_on", "review_due_on", "summary",
+	"name",
+	"source_key",
+	"title",
+	"publisher",
+	"url",
+	"document_reference",
+	"source_version",
+	"source_date",
+	"reviewed_on",
+	"review_due_on",
+	"summary",
 ]
 
 
@@ -100,8 +108,10 @@ def get_rule_evidence(rule) -> list[dict]:
 	readable = {
 		row["name"]: row
 		for row in frappe.get_list(
-			SOURCE_DOCTYPE, filters={"name": ["in", names], "enabled": 1},
-			fields=SOURCE_FIELDS, limit_page_length=0,
+			SOURCE_DOCTYPE,
+			filters={"name": ["in", names], "enabled": 1},
+			fields=SOURCE_FIELDS,
+			limit_page_length=0,
 		)
 	}
 	result = []
@@ -125,10 +135,13 @@ def get_ai_source_evidence() -> list[dict]:
 		SOURCE_DOCTYPE,
 		filters={"enabled": 1, "summary": ["is", "set"], "reviewed_on": ["<=", today]},
 		or_filters=[{"review_due_on": ["is", "not set"]}, {"review_due_on": [">=", today]}],
-		fields=SOURCE_FIELDS, order_by="reviewed_on desc, source_key asc", limit_page_length=8,
+		fields=SOURCE_FIELDS,
+		order_by="reviewed_on desc, source_key asc",
+		limit_page_length=8,
 	)
 	return [
-		_evidence(source) for source in sources
+		_evidence(source)
+		for source in sources
 		if str(source.get("summary") or "").strip() and _review_status(source) == "verified"
 	][:8]
 
@@ -142,5 +155,7 @@ def ensure_account_suggestion_sources() -> list[str]:
 	for source in json.loads(path.read_text()):
 		if frappe.db.exists(SOURCE_DOCTYPE, source["source_key"]):
 			continue
-		created.append(frappe.get_doc({"doctype": SOURCE_DOCTYPE, **source}).insert(ignore_permissions=True).name)
+		created.append(
+			frappe.get_doc({"doctype": SOURCE_DOCTYPE, **source}).insert(ignore_permissions=True).name
+		)
 	return created
