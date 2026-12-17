@@ -12,6 +12,31 @@ frappe.ui.form.on("BMD Export Settings", {
 			)}</p>`
 		);
 		if (!frm.is_new()) {
+			if (frappe.model.can_create("BMD Tax Mapping") && frm.perm?.[0]?.write) {
+				frm.add_custom_button(__("Prepare third-country mappings"), () =>
+					frappe.confirm(
+						__(
+							"Create missing inactive proposals for this company? Check the BMD tax codes with your accountant before activation."
+						),
+						async () => {
+							const response = await frappe.call({
+								method: "kmu_erp_austria.bmd_export.services.third_country_mappings.prepare_third_country_mappings",
+								type: "POST",
+								args: { company: frm.doc.company },
+								freeze: true,
+							});
+							frappe.show_alert(
+								__("Created {0} inactive tax mappings.", [response.message])
+							);
+							frappe.set_route("List", "BMD Tax Mapping", {
+								company: frm.doc.company,
+								country_group: "Third Country",
+								active: 0,
+							});
+						}
+					)
+				);
+			}
 			frm.add_custom_button(__("Account Suggestion Rules"), () =>
 				frappe.set_route("List", "Account Suggestion Rule", { company: frm.doc.company })
 			);

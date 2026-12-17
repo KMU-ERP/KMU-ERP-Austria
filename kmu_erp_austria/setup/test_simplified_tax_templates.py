@@ -123,6 +123,10 @@ class TestOneProfileAcrossNativeDocuments(unittest.TestCase):
 			("Purchase", "Reverse Charge", 100, ("2502", "3502"), 10),
 			("Sales", "EU – Waren", 100, ("3512",), 0),
 			("Sales", "EU – Dienstleistungen", 100, ("3513",), 0),
+			("Sales", tax_templates.EXPORT_GOODS, 100, ("3522",), 0),
+			("Sales", tax_templates.EXPORT_SERVICES, 100, ("3523",), 0),
+			("Purchase", tax_templates.IMPORT_GOODS, 100, ("2510",), 0),
+			("Purchase", tax_templates.IMPORT_SERVICES, 100, ("2502", "3502"), 10),
 		):
 			with self.subTest(tax_type=tax_type, title=title):
 				doc = calculator.calculate(tax_type, title, [profile])

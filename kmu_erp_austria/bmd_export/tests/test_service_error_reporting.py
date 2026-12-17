@@ -125,7 +125,9 @@ class TestBMDTrustedPDFHooks(unittest.TestCase):
 			print_format="Sales Print", html=html, options={}, output=None, pdf_generator=selector
 		)
 		observer.assert_called_once_with(doctype="Sales Invoice", name="SINV-1", print_format="Sales Print")
-		get_pdf.assert_called_once_with(html)
+		get_pdf.assert_called_once_with(
+			html, options={"disable-javascript": "", "disable-local-file-access": ""}
+		)
 
 
 if __name__ == "__main__":

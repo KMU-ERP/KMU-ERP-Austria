@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from kmu_erp_austria.bmd_export.services.transform import EU_COUNTRIES
 from kmu_erp_austria.setup import party_group_tax_rules as rules
+from kmu_erp_austria.setup.vat_territory import EU_COUNTRIES
 
 
 class GroupRuleDocument:
@@ -159,6 +159,7 @@ class PartyGroupRulesTestCase(unittest.TestCase):
 
 class TestNativeGroupTaxSetup(PartyGroupRulesTestCase):
 	def test_install_creates_native_leaf_groups_under_actual_roots_and_explicit_eu_rules(self):
+		self.add_record("Country", "Switzerland")
 		report = rules.ensure_party_group_tax_rules(self.company)
 		self.assertEqual(set(report["groups"]), set(rules.CUSTOMER_GROUPS + rules.SUPPLIER_GROUPS))
 		for doctype, names, parent, root in (
@@ -205,6 +206,87 @@ class TestNativeGroupTaxSetup(PartyGroupRulesTestCase):
 				doc.insert.assert_called_once_with(ignore_permissions=True, set_name=doc.name)
 		self.framework.db.commit.assert_not_called()
 		self.framework.db.set_value.assert_not_called()
+
+	def enable_cases(self, country, **flags):
+		return self.add_record(
+			"KMU Third Country Rule",
+			country,
+			parent=self.company,
+			parentfield="kmu_third_country_rules",
+			parenttype="Company",
+			country=country,
+			**flags,
+		)
+
+	def test_explicit_third_country_cases_are_company_and_group_specific_and_repeatable(self):
+		self.enable_cases("Switzerland", export_goods=1, export_services=1, import_goods=1, import_services=1)
+		self.enable_cases("Canada", export_services=1)
+		self.enable_cases("Germany", export_goods=1)
+		rules.ensure_party_group_tax_rules(self.company)
+		owned = [row for row in self.tax_rules() if row.get(rules.THIRD_COUNTRY_SIGNATURE)]
+		self.assertEqual(len(owned), 5)
+		for _field, kind, group, title in rules.THIRD_COUNTRY_CASES:
+			with self.subTest(title=title):
+				template = self.template_name(self.company, kind, title)
+				matches = [
+					row
+					for row in owned
+					if row.sales_tax_template == template or row.purchase_tax_template == template
+				]
+				expected = {"Switzerland", "Canada"} if title == rules.EXPORT_SERVICES else {"Switzerland"}
+				attribute = (
+					"shipping_country"
+					if title in (rules.EXPORT_GOODS, rules.IMPORT_GOODS)
+					else "billing_country"
+				)
+				self.assertEqual({row.get(attribute) for row in matches}, expected)
+				for row in matches:
+					self.assertEqual(row.customer_group or row.supplier_group, group)
+					self.assertEqual(row.get(rules.THIRD_COUNTRY_SIGNATURE), rules._signature(row))
+					self.assertEqual(row.priority, -9 if title == rules.IMPORT_GOODS else -10)
+		self.assertFalse(any(rules.ensure_party_group_tax_rules(self.company).values()))
+		rules.ensure_party_group_tax_rules("Second Company")
+		self.assertEqual(len([row for row in self.tax_rules() if row.get(rules.THIRD_COUNTRY_SIGNATURE)]), 5)
+
+	def test_unavailable_optional_template_does_not_create_a_rule_for_its_case(self):
+		self.enable_cases("Switzerland", export_goods=1, import_goods=1)
+		self.safe_template.side_effect = (
+			lambda company, kind, title: None
+			if title == rules.EXPORT_GOODS
+			else self.template_name(company, kind, title)
+		)
+		rules.ensure_party_group_tax_rules(self.company)
+		owned = [row for row in self.tax_rules() if row.get(rules.THIRD_COUNTRY_SIGNATURE)]
+		self.assertEqual(len(owned), 1)
+		self.assertEqual(
+			owned[0].purchase_tax_template, self.template_name(self.company, "Purchase", rules.IMPORT_GOODS)
+		)
+
+	def test_third_country_opt_out_only_removes_unchanged_owned_rules(self):
+		row = self.enable_cases("Switzerland", export_goods=1, import_goods=1)
+		rules.ensure_party_group_tax_rules(self.company)
+		existing = [doc for doc in self.tax_rules() if doc.get(rules.THIRD_COUNTRY_SIGNATURE)]
+		existing[0].update({"priority": 50})
+		row.update({"export_goods": 0, "import_goods": 0})
+		report = rules.ensure_party_group_tax_rules(self.company)
+		self.assertEqual(report["removed"], [existing[1].name])
+		self.assertIn(existing[0].name, report["preserved"])
+		self.assertEqual(existing[0].priority, 50)
+		self.assertFalse(rules.ensure_party_group_tax_rules(self.company)["removed"])
+
+	def test_country_settings_reject_duplicate_and_ineligible_countries(self):
+		self.framework._.side_effect = lambda text, **_kwargs: text
+		self.framework.throw.side_effect = frappe.ValidationError("Invalid country")
+		for countries in (("France",), ("Monaco",), ("Northern Ireland",), ("Canada", "Canada")):
+			with self.subTest(countries=countries), self.assertRaises(frappe.ValidationError):
+				rules.validate_third_country_rules(
+					frappe._dict(
+						country="Austria",
+						kmu_third_country_rules=[
+							frappe._dict(country=country, export_goods=1) for country in countries
+						],
+					)
+				)
 
 	def test_domestic_delivery_rules_override_foreign_billing_for_explicit_goods_groups(self):
 		rules.ensure_party_group_tax_rules(self.company)
@@ -504,6 +586,7 @@ class TestSafeNativeGroupTemplate(unittest.TestCase):
 			("Purchase", "EU – Dienstleistungen"),
 			("Sales", "Österreich"),
 			("Sales", "Deutschland"),
+			*((kind, title) for _flag, kind, _group, title in rules.THIRD_COUNTRY_CASES),
 		):
 			for exists, unchanged in ((False, True), (True, False), (True, True)):
 				with self.subTest(tax_type=tax_type, title=title, exists=exists, unchanged=unchanged):

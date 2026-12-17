@@ -1,0 +1,22 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["country", "export_goods", "export_services", "import_goods", "import_services"],
+ "fields": [
+  {"fieldname": "country", "fieldtype": "Link", "in_list_view": 1, "columns": 2, "label": "Country", "options": "Country", "reqd": 1},
+  {"fieldname": "export_goods", "fieldtype": "Check", "in_list_view": 1, "columns": 2, "label": "Goods exports", "default": "0"},
+  {"fieldname": "export_services", "fieldtype": "Check", "in_list_view": 1, "columns": 2, "label": "B2B services sold", "default": "0"},
+  {"fieldname": "import_goods", "fieldtype": "Check", "in_list_view": 1, "columns": 2, "label": "Goods imports", "default": "0"},
+  {"fieldname": "import_services", "fieldtype": "Check", "in_list_view": 1, "columns": 2, "label": "Services purchased (reverse charge)", "default": "0"}
+ ],
+ "istable": 1,
+ "links": [],
+ "module": "Kmu Erp Austria",
+ "name": "KMU Third Country Rule",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC",
+ "states": []
+}

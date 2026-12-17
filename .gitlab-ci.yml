@@ -81,7 +81,7 @@ variables:
 quality:
   extends: .quality_base
   script:
-    - python3.14 -m compileall -q -f "$APP_NAME" scripts/ci
+    - python3.14 -X pycache_prefix="/tmp/kmu-pycache-$CI_JOB_ID" -m compileall -q -f "$APP_NAME" scripts/ci
     - python3.14 -m unittest discover -s tests -p 'test_ci_*.py'
     - |
       for hook in check-merge-conflict check-ast check-json check-toml check-yaml debug-statements; do

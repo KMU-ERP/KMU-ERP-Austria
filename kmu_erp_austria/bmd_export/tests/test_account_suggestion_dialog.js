@@ -781,12 +781,15 @@ test("all source fields are escaped and unsafe source URLs remain plain text", (
 });
 
 test("only absolute HTTP or HTTPS source links can be opened", () => {
+	const password_only = new URL("https://trusted.invalid/page");
+	password_only.password = "placeholder";
 	for (const url of [
 		"javascript:alert(1)",
 		"data:text/html,unsafe",
 		"//trusted.invalid/page",
 		"/local",
-		"https://user:password@trusted.invalid/page",
+		"https://reader@trusted.invalid/page",
+		password_only.href,
 		"https://",
 		"file:///private/file",
 	]) {

@@ -91,6 +91,11 @@ def _inline_private_print_images(html: str) -> str:
 	# Embed before Frappe extracts the repeating header/footer. Background jobs
 	# have no browser session with which to download a private letterhead logo.
 	soup = BeautifulSoup(html, "html.parser")
+	# Print content must never supply pdfkit command options. Preserve
+	# ordinary metadata, including the print format's character encoding.
+	for meta in soup.find_all("meta", attrs={"name": True}):
+		if meta["name"].strip().lower().startswith("pdfkit-"):
+			meta.decompose()
 	site_url = urlsplit(get_url())
 	images = {}
 	for image in soup.find_all("img", src=True):
@@ -144,7 +149,7 @@ def _print_pdf(invoice: NormalizedInvoice, print_format: str | None) -> bytes:
 		# This installed-app hook is trusted code; request values are only arguments.
 		# nosemgrep: frappe-codeinjection-eval
 		frappe.call(hook, doctype=invoice.doctype, name=invoice.name, print_format=print_format)
-	return get_pdf(html)
+	return get_pdf(html, options={"disable-javascript": "", "disable-local-file-access": ""})
 
 
 def _generated_pdf(invoice: NormalizedInvoice, settings) -> tuple[str, bytes, str]:

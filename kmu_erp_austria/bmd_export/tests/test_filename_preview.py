@@ -81,6 +81,16 @@ class TestBMDFilenamePreview(unittest.TestCase):
 		with patch.object(frappe, "get_doc", return_value=profile), self.assertRaises(frappe.PermissionError):
 			api.preview_document_filename("test", export_profile="Profile")
 
+	def test_invalid_or_ambiguous_context_is_rejected_before_rendering(self):
+		with (
+			patch.object(frappe, "throw", side_effect=frappe.ValidationError),
+			patch.object(api, "render_filename_stem") as render,
+		):
+			for context in ("[]", '{"party_name":"A","party_name":"B"}', '{"number":Infinity}', "invalid"):
+				with self.subTest(context=context), self.assertRaises(frappe.ValidationError):
+					api.preview_document_filename("test", context_json=context)
+		render.assert_not_called()
+
 	def test_unsupported_invoice_type_is_rejected(self):
 		with patch.object(frappe, "throw", side_effect=ValueError), self.assertRaises(ValueError):
 			api.preview_document_filename("test", voucher_type="Journal Entry")

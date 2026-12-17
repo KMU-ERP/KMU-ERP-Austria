@@ -142,6 +142,20 @@ class TestTaxAccountProvisioning(unittest.TestCase):
 		output_tax.save.assert_called_once_with(ignore_permissions=True)
 		self.assertEqual(len(self.created), len(tax_accounts.TAX_ACCOUNTS) - 2)
 
+	def test_optional_ledger_conflicts_preserve_existing_rates_and_do_not_block_other_setup(self):
+		accounts = (
+			self.tax("2510", "Asset", account_name="Other input tax"),
+			self.tax("3522", "Liability", rate=11, account_name="Private account"),
+			self.tax("3523", "Liability", disabled=1),
+		)
+		for _ in range(2):
+			self.assertTrue(tax_accounts.ensure_tax_accounts(self.company))
+		for account in accounts:
+			account.save.assert_not_called()
+			account.insert.assert_not_called()
+		self.assertEqual(accounts[1].tax_rate, 11)
+		self.assertEqual(len(self.created), len(tax_accounts.TAX_ACCOUNTS) - 3)
+
 	def test_conflicting_numbered_accounts_abort_before_other_accounts_change(self):
 		for conflict in (
 			{"is_group": 1},

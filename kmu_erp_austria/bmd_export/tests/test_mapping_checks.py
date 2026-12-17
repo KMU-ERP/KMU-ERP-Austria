@@ -95,6 +95,13 @@ class TestBMDMappingChecks(unittest.TestCase):
 				patch(f"kmu_erp_austria.bmd_export.services.{module}._", side_effect=lambda text: text)
 			)
 
+	def test_preview_rejects_generic_mapping_for_confirmed_third_country(self):
+		self.resolver.tax.return_value = mapping(erp_tax_account=None, country=None, country_group=None)
+		checked = replace(self.invoice, country="Spain", third_country=True)
+		errors = collect_mapping_errors(checked)
+		self.assertEqual([e["code"] for e in errors], ["MISSING_MAPPING"])
+		self.assertEqual(self.resolver.tax.call_args.kwargs["country_group"], "Third Country")
+
 	def test_reports_all_independent_mapping_failures(self):
 		self.resolver.party.side_effect = MappingResolutionError("MISSING_MAPPING", "Missing party mapping.")
 		self.resolver.account.side_effect = MappingResolutionError("INVALID_MAPPING", "Inactive account.")

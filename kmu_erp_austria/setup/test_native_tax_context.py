@@ -148,6 +148,28 @@ class NativeTaxContextTestCase(unittest.TestCase):
 		self.assertEqual(self.selected_args()["shipping_country"], "Germany")
 		self.assertEqual(self.selected_args()["shipping_city"], "Berlin")
 
+	def test_business_goods_requires_actual_third_country_destination_and_handles_exceptions(self):
+		for country, zipcode, expected in (
+			("Switzerland", "8000", "Switzerland"),
+			("United Kingdom", "BT1 3AB", ""),
+			("United Kingdom", "GB BT1 3AB", ""),
+			("United Kingdom", "", ""),
+			("United Kingdom", "SW1A 1AA", "United Kingdom"),
+			("Spain", "35001", ""),
+			("Spain", "28001", "Spain"),
+		):
+			with self.subTest(country=country, zipcode=zipcode):
+				self.address_details.return_value = {
+					"billing_country": "Austria",
+					"shipping_country": country,
+					"shipping_zipcode": zipcode,
+				}
+				self.select_taxes(customer_group="Geschäftskunden – Waren")
+				self.assertEqual(self.selected_args()["shipping_country"], expected)
+		self.address_details.return_value = {"billing_country": "Switzerland"}
+		self.select_taxes(customer_group="Geschäftskunden – Waren")
+		self.assertEqual(self.selected_args()["shipping_country"], "")
+
 	def test_business_goods_does_not_replace_an_actual_shipping_country(self):
 		self.address_details.return_value = {"billing_country": "Germany", "shipping_country": "Austria"}
 		self.select_taxes(customer_group="Geschäftskunden – Waren")
