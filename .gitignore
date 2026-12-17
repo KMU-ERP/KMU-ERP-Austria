@@ -35,6 +35,9 @@ venv.bak/
 # Dependency directories
 node_modules/
 jspm_packages/
+.cache/
+test-results/
+.coverage
 
 # IDEs and editors
 .vscode/

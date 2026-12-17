@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:source_key",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "reference_section", "source_key", "title", "publisher", "enabled", "url", "document_reference", "source_version", "summary",
+  "review_section", "source_date", "reviewed_on", "review_due_on"
+ ],
+ "fields": [
+  {"fieldname": "reference_section", "fieldtype": "Section Break", "label": "Reference Source", "description": "Sources support the purchase category and explanation. The suggested account is configured for each company; a source does not prescribe its account number."},
+  {"fieldname": "source_key", "fieldtype": "Data", "label": "Source Key", "reqd": 1, "unique": 1, "set_only_once": 1, "description": "Stable identifier using lowercase letters, numbers, underscores or hyphens."},
+  {"fieldname": "title", "fieldtype": "Data", "label": "Source Title", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "publisher", "fieldtype": "Data", "label": "Publisher", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "enabled", "fieldtype": "Check", "label": "Enabled", "default": "1", "in_list_view": 1, "in_standard_filter": 1, "description": "Disabled sources are preserved but hidden from account suggestions."},
+  {"fieldname": "url", "fieldtype": "Data", "options": "URL", "label": "Source URL", "reqd": 1, "length": 2048, "description": "Link to the original publication. Only HTTP and HTTPS links are allowed; the assistant does not download this page."},
+  {"fieldname": "document_reference", "fieldtype": "Small Text", "label": "Document Reference", "description": "Relevant chapter, paragraph or page range. Rule-specific references can be set on each rule."},
+  {"fieldname": "source_version", "fieldtype": "Data", "label": "Source Version", "description": "Published edition or content version, for example KFS/BW 6 (2017)."},
+  {"fieldname": "summary", "fieldtype": "Small Text", "label": "Source Summary", "description": "Brief explanation in your own words. Summaries do not replace the publication or professional review."},
+  {"fieldname": "review_section", "fieldtype": "Section Break", "label": "Source Review", "description": "Record a completed review and its next due date. An overdue review is displayed in the assistant; it does not automatically change or validate a rule."},
+  {"fieldname": "source_date", "fieldtype": "Date", "label": "Source Date", "description": "Publication date or stated content date; leave empty when the exact day is unknown."},
+  {"fieldname": "reviewed_on", "fieldtype": "Date", "label": "Reviewed On", "in_list_view": 1, "description": "Date on which a person last checked the original source. Installation does not update this date."},
+  {"fieldname": "review_due_on", "fieldtype": "Date", "label": "Review Due On", "in_list_view": 1, "description": "Next planned review. Earlier reviews may be needed when the publication changes."}
+ ],
+ "links": [],
+ "module": "BMD Export",
+ "name": "Account Suggestion Source",
+ "permissions": [
+  {"read": 1, "role": "Accounts User"},
+  {"read": 1, "role": "Purchase User"},
+  {"read": 1, "role": "Stock User"},
+  {"create": 1, "delete": 1, "export": 1, "import": 1, "print": 1, "read": 1, "report": 1, "write": 1, "role": "Accounts Manager"},
+  {"create": 1, "delete": 1, "export": 1, "import": 1, "print": 1, "read": 1, "report": 1, "write": 1, "role": "BMD Export Manager"},
+  {"create": 1, "delete": 1, "export": 1, "import": 1, "print": 1, "read": 1, "report": 1, "write": 1, "role": "System Manager"}
+ ],
+ "search_fields": "title,publisher,source_version",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

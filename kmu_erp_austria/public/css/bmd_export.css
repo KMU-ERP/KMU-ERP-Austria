@@ -1,0 +1,150 @@
+.bmd-modern-form .std-form-layout > .form-layout > .form-page {
+	background:
+		linear-gradient(135deg, color-mix(in srgb, var(--primary) 5%, transparent), transparent 42%),
+		var(--subtle-fg);
+	padding: 0.75rem 0 1.5rem;
+}
+
+.bmd-modern-form .form-section.card-section,
+.bmd-modern-form .form-dashboard-section {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+	margin: 0.75rem 1rem;
+	overflow: hidden;
+	padding-bottom: 0.5rem;
+}
+
+.bmd-modern-form .form-section.card-section > .section-head,
+.bmd-modern-form .form-dashboard-section > .section-head {
+	background: transparent !important;
+	border: 0 !important;
+	font-size: 1.125rem;
+	font-weight: 650;
+	letter-spacing: 0.01em;
+	line-height: 1.4;
+	margin-bottom: 0.25rem !important;
+	padding-bottom: 0.65rem;
+	padding-top: 1rem;
+}
+
+.bmd-modern-form .form-section-description {
+	background: transparent !important;
+	border: 0 !important;
+	border-radius: 0;
+	line-height: 1.5;
+	margin-bottom: 0.75rem !important;
+	margin-top: 0.25rem !important;
+	padding: 0 0.8rem;
+}
+
+.bmd-modern-form .control-label {
+	color: var(--text-color);
+	font-weight: 600;
+}
+
+.bmd-modern-form .help-box,
+.bmd-modern-form .form-column-description {
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+	line-height: 1.45;
+	margin-top: 0.35rem;
+}
+
+.bmd-modern-form .form-control,
+.bmd-modern-form .control-input-wrapper,
+.bmd-modern-form .link-field.ui-front,
+.bmd-modern-form .awesomplete > input {
+	border-radius: 8px;
+}
+
+.bmd-modern-form .form-grid {
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+	overflow: hidden;
+}
+
+.bmd-modern-form .form-tabs-list {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+	gap: 0.25rem;
+	margin: 0.75rem 1rem 0;
+	padding: 0.3rem;
+}
+
+.bmd-modern-form .form-tabs-list .nav-link {
+	border-radius: 7px;
+}
+
+@media (max-width: 767px) {
+	.bmd-modern-form .form-section.card-section,
+	.bmd-modern-form .form-dashboard-section,
+	.bmd-modern-form .form-tabs-list {
+		border-left: 0;
+		border-radius: 0;
+		border-right: 0;
+		margin-left: 0;
+		margin-right: 0;
+	}
+}
+
+.bmd-mapping-shortcuts {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .5rem;
+ margin: 1rem 0;
+}
+.bmd-mapping-shortcuts a {
+ padding: .5rem .75rem;
+ background: var(--control-bg);
+ border-radius: var(--border-radius);
+ color: var(--text-color);
+}
+.bmd-mapping-guide {
+ border: 1px solid var(--border-color);
+ border-radius: var(--border-radius);
+ margin: 1rem 0;
+ padding: 1.25rem;
+ scroll-margin-top: calc(var(--navbar-height, 48px) + 1.5rem);
+}
+.bmd-mapping-guide h3 { margin: 0 0 .75rem; font-size: 1.15rem; }
+.bmd-mapping-guide h4 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
+.bmd-mapping-purpose { color: var(--text-muted); }
+.bmd-mapping-guide li, .bmd-mapping-common li { margin-bottom: .5rem; }
+.bmd-mapping-guide details, .bmd-mapping-common {
+ background: var(--control-bg);
+ border-radius: var(--border-radius);
+ padding: .75rem 1rem;
+ margin: .75rem 0;
+}
+.bmd-mapping-guide summary, .bmd-mapping-common summary { cursor: pointer; font-weight: 600; }
+.bmd-mapping-guide details[open] summary, .bmd-mapping-common[open] summary { margin-bottom: .75rem; }
+.bmd-mapping-guide details ul, .bmd-mapping-common ul { margin-bottom: 0; }
+.bmd-mapping-table-wrap { overflow-x: auto; }
+.bmd-mapping-guide table { margin-bottom: .5rem; }
+.bmd-mapping-guide td, .bmd-mapping-guide th { vertical-align: top; min-width: 100px; }
+.bmd-mapping-guide pre {
+ background: var(--control-bg);
+ color: var(--text-color);
+ border-radius: var(--border-radius);
+ padding: .75rem;
+ overflow-x: auto;
+}
+.bmd-mapping-quick-help {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: .75rem;
+ border: 1px solid var(--border-color);
+ border-radius: var(--border-radius);
+ padding: 1rem;
+ margin-bottom: 1rem;
+ background: var(--control-bg);
+}
+.bmd-mapping-quick-help p { flex: 1 1 220px; margin: 0; }
+@media (max-width: 767px) {
+ .bmd-mapping-guide { padding: .75rem; }
+ .bmd-mapping-shortcuts a { flex: 1 1 180px; }
+}

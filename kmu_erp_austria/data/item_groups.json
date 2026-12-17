@@ -1,0 +1,422 @@
+[
+  {
+    "doctype": "Item Group",
+    "item_group_name": "All Item Groups",
+    "parent_item_group": "",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Services",
+    "parent_item_group": "All Item Groups",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Products",
+    "parent_item_group": "All Item Groups",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Raw Material",
+    "parent_item_group": "All Item Groups",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Sub Assemblies",
+    "parent_item_group": "All Item Groups",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Consumable",
+    "parent_item_group": "All Item Groups",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Dienstleistung Normalsteuersatz",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Grundnahrungsmittel",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Beherbergung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Personenbeförderung Inland",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Müllbeseitigung & Abfallentsorgung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Inland Luftbeförderung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kulturelle Leistungen Theater Museum",
+    "parent_item_group": "Services",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Lebende Tiere & Pflanzen",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaftliche Produkte & Futtermittel",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kunstgegenstände & Sammlerstücke",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Campingvermietung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kranken- & Pflegeanstalten",
+    "parent_item_group": "Services",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Reparatur Fahrräder Schuhe Kleidung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Elektronische Publikation",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Künstlerische Tätigkeiten",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Schwimmbäder & Thermalbehandlung",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Filmvorführungen & Zirkus",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Sportveranstaltungen",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Speisen in der Gastronomie",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Milch & Milchmischgetränke",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Milch & Milchmischgetränke (pflanzlich)",
+    "parent_item_group": "Products",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Vermietung Gewerblich",
+    "parent_item_group": "Services",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Bücher & Druckerzeugnisse",
+    "parent_item_group": "Products",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Vermietung Wohnzwecke",
+    "parent_item_group": "Services",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Gemeinnützige Leistungen",
+    "parent_item_group": "Services",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Brennholz",
+    "parent_item_group": "Products",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Produkte Normalsteuersatz",
+    "parent_item_group": "Products",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Arzneimittel",
+    "parent_item_group": "Products",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Begünstigte Bücher & Druckerzeugnisse (AT 10%, DE 7%)",
+    "parent_item_group": "Bücher & Druckerzeugnisse",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Sonstige Druckerzeugnisse (AT 20%, DE 19%)",
+    "parent_item_group": "Bücher & Druckerzeugnisse",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Grundnahrungsmittel (AT 4,9%, DE 7%)",
+    "parent_item_group": "Grundnahrungsmittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Grundnahrungsmittel (AT 10%, DE 7%)",
+    "parent_item_group": "Grundnahrungsmittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Grundnahrungsmittel (AT 20%, DE 19%)",
+    "parent_item_group": "Grundnahrungsmittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kunst & Sammlerstücke (AT 13%, DE 7%, Regelbesteuerung)",
+    "parent_item_group": "Kunstgegenstände & Sammlerstücke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kunst & Sammlerstücke (AT 20%, DE 7%, Regelbesteuerung)",
+    "parent_item_group": "Kunstgegenstände & Sammlerstücke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kunst & Sammlerstücke (AT 20%, DE 19%, Regelbesteuerung)",
+    "parent_item_group": "Kunstgegenstände & Sammlerstücke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaft & Futtermittel (AT 4,9%, DE 7%)",
+    "parent_item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaft & Futtermittel (AT 10%, DE 7%)",
+    "parent_item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaft & Futtermittel (AT 13%, DE 7%)",
+    "parent_item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaft & Futtermittel (AT 20%, DE 7%)",
+    "parent_item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Landwirtschaft & Futtermittel (AT 20%, DE 19%)",
+    "parent_item_group": "Landwirtschaftliche Produkte & Futtermittel",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Tiere & Pflanzen (AT 13%, DE 7%)",
+    "parent_item_group": "Lebende Tiere & Pflanzen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Tiere & Pflanzen (AT 13%, DE 19%)",
+    "parent_item_group": "Lebende Tiere & Pflanzen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Tiere & Pflanzen (AT 20%, DE 19%)",
+    "parent_item_group": "Lebende Tiere & Pflanzen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Begünstigte Milch (AT 4,9%, DE 7%)",
+    "parent_item_group": "Milch & Milchmischgetränke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Milchmischgetränke (AT 10%, DE 7%)",
+    "parent_item_group": "Milch & Milchmischgetränke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Milchmischgetränke (AT 20%, DE 19%)",
+    "parent_item_group": "Milch & Milchmischgetränke",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Gemeinnützige Leistungen (AT 10%)",
+    "parent_item_group": "Gemeinnützige Leistungen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Gemeinnützige Leistungen (AT befreit)",
+    "parent_item_group": "Gemeinnützige Leistungen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Gemeinnützige Leistungen (AT 20%)",
+    "parent_item_group": "Gemeinnützige Leistungen",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kranken- & Pflegeanstalten (AT 10%)",
+    "parent_item_group": "Kranken- & Pflegeanstalten",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kranken- & Pflegeanstalten (AT befreit)",
+    "parent_item_group": "Kranken- & Pflegeanstalten",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kulturelle Leistungen Theater Museum (AT 13%)",
+    "parent_item_group": "Kulturelle Leistungen Theater Museum",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Kulturelle Leistungen Theater Museum (AT befreit)",
+    "parent_item_group": "Kulturelle Leistungen Theater Museum",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Vermietung Gewerblich (AT befreit)",
+    "parent_item_group": "Vermietung Gewerblich",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Vermietung Gewerblich (AT 20%)",
+    "parent_item_group": "Vermietung Gewerblich",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Dienstleistungsbezug",
+    "parent_item_group": "Services",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Dienstleistungsbezug 20%",
+    "parent_item_group": "Dienstleistungsbezug",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Dienstleistungsbezug 10%",
+    "parent_item_group": "Dienstleistungsbezug",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Dienstleistungsbezug 13%",
+    "parent_item_group": "Dienstleistungsbezug",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Einkauf Sonderfälle",
+    "parent_item_group": "All Item Groups",
+    "is_group": 1
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Reverse Charge Einkauf 20%",
+    "parent_item_group": "Einkauf Sonderfälle",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Einkauf mit deutscher Vorsteuer 19%",
+    "parent_item_group": "Einkauf Sonderfälle",
+    "is_group": 0
+  },
+  {
+    "doctype": "Item Group",
+    "item_group_name": "Einkauf mit deutscher Vorsteuer 7%",
+    "parent_item_group": "Einkauf Sonderfälle",
+    "is_group": 0
+  }
+]

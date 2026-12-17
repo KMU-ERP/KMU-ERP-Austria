@@ -1,0 +1,16 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["source", "reference"],
+ "fields": [
+  {"fieldname": "source", "fieldtype": "Link", "label": "Reference Source", "options": "Account Suggestion Source", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "reference", "fieldtype": "Small Text", "label": "Rule Reference", "in_list_view": 1, "description": "Optional chapter, paragraph or page explaining this rule. The company account is maintained independently."}
+ ],
+ "istable": 1,
+ "links": [],
+ "module": "BMD Export",
+ "name": "Account Suggestion Rule Source",
+ "permissions": [],
+ "states": []
+}

@@ -1,29 +1,65 @@
-Parent Item Group;Item Group;Revenue Account;Expense Account;Tax AT;Tax DE
-Products;Arzneimittel;4030 - Erlöse 10 %;5030 - Wareneinkauf 10 %;AT USt 10%;DE MwSt 19%
-Products;Brennholz;4043 - Erlöse 13 %;5033 - Wareneinkauf 13 %;AT USt 13%;DE MwSt 7%
-Products;Bücher & Druckerzeugnisse;4030 - Erlöse 10 %;5030 - Wareneinkauf 10 %;AT USt 10%;DE MwSt 7%
-Products;Grundnahrungsmittel;4030 - Erlöse 10 %;5030 - Wareneinkauf 10 %;AT USt 10%;DE MwSt 7%
-Products;Kunstgegenstände & Sammlerstücke;4043 - Erlöse 13 %;5033 - Wareneinkauf 13 %;AT USt 13%;DE MwSt 7%
-Products;Landwirtschaftliche Produkte & Futtermittel;4043 - Erlöse 13 %;5033 - Wareneinkauf 13 %;AT USt 13%;DE MwSt 7%
-Products;Lebende Tiere & Pflanzen;4043 - Erlöse 13 %;5033 - Wareneinkauf 13 %;AT USt 13%;DE MwSt 7%
-Products;Milch & Milchmischgetränke;4030 - Erlöse 10 %;5030 - Wareneinkauf 10 %;AT USt 10%;DE MwSt 7%
-Products;Milch & Milchmischgetränke (pflanzlich);4030 - Erlöse 10 %;5030 - Wareneinkauf 10 %;AT USt 20%;DE MwSt 19%
-Products;Produkte Normalsteuersatz;4000 - Erlöse 20 %;5000 - Wareneinkauf 20 %;AT USt 20%;DE MwSt 19%
-Products;Speisen in der Gastronomie;4300 - Erlöse Küche 10 %;5410 - Einkauf Küche 10 %;AT USt 10%;DE MwSt 7%
-Services;Beherbergung;4310 - Beherbergungserlöse 10 %;5700 - Fremdleistungen;AT USt 10%;DE MwSt 7%
-Services;Campingvermietung;4310 - Beherbergungserlöse 10 %;5700 - Fremdleistungen;AT USt 10%;DE MwSt 7%
-Services;Dienstleistung Normalsteuersatz;4000 - Erlöse 20 %;5700 - Fremdleistungen;AT USt 20%;DE MwSt 19%
-Services;Elektronische Publikation;4030 - Erlöse 10 %;5700 - Fremdleistungen;AT USt 10%;DE MwSt 7%
-Services;Filmvorführungen & Zirkus;4043 - Erlöse 13 %;5700 - Fremdleistungen;AT USt 13%;DE MwSt 7%
-Services;Gemeinnützige Leistungen;4095 - Honorare 0 %;5780 - Aufwand für satzungsmäßige Aufgabenerfüllung;AT USt 0%;DE MwSt 0%
-Services;Inland Luftbeförderung;4043 - Erlöse 13 %;7300 - Transporte durch Dritte;AT USt 13%;DE MwSt 19%
-Services;Kranken- & Pflegeanstalten;4095 - Honorare 0 %;5700 - Fremdleistungen;AT USt 0%;DE MwSt 0%
-Services;Kulturelle Leistungen Theater Museum;4043 - Erlöse 13 %;5700 - Fremdleistungen;AT USt 13%;DE MwSt 7%
-Services;Künstlerische Tätigkeiten;4043 - Erlöse 13 %;5700 - Fremdleistungen;AT USt 13%;DE MwSt 7%
-Services;Müllbeseitigung & Abfallentsorgung;4030 - Erlöse 10 %;7225 - Abfallentsorgung;AT USt 10%;DE MwSt 7%
-Services;Personenbeförderung Inland;4030 - Erlöse 10 %;7300 - Transporte durch Dritte;AT USt 10%;DE MwSt 7%
-Services;Reparatur Fahrräder Schuhe Kleidung;4030 - Erlöse 10 %;5700 - Fremdleistungen;AT USt 10%;DE MwSt 19%
-Services;Schwimmbäder & Thermalbehandlung;4043 - Erlöse 13 %;5700 - Fremdleistungen;AT USt 13%;DE MwSt 7%
-Services;Sportveranstaltungen;4043 - Erlöse 13 %;5700 - Fremdleistungen;AT USt 13%;DE MwSt 7%
-Services;Vermietung Gewerblich;4850 - Miet- und Pachterlöse 20 %;7400 - Mietaufwand unbewegliche Wirtschaftsgüter 20 %;AT USt 20%;DE MwSt 19%
-Services;Vermietung Wohnzwecke;4851 - Miet- und Pachterlöse 10 %;7401 - Mietaufwand unbewegliche Wirtschaftsgüter 10 %;AT USt 10%;DE MwSt 0%
+Parent Item Group;Item Group;Revenue Account;Expense Account;AT Verkauf;DE OSS Verkauf;AT Einkauf;EU Waren Einkauf;EU Dienstleistung Einkauf;RC Einkauf;DE Einkauf
+Products;Bücher & Druckerzeugnisse;;;;;;;;;
+Products;Grundnahrungsmittel;;;;;;;;;
+Products;Kunstgegenstände & Sammlerstücke;;;;;;;;;
+Products;Landwirtschaftliche Produkte & Futtermittel;;;;;;;;;
+Products;Lebende Tiere & Pflanzen;;;;;;;;;
+Products;Milch & Milchmischgetränke;;;;;;;;;
+Services;Gemeinnützige Leistungen;;;;;;;;;
+Services;Kranken- & Pflegeanstalten;;;;;;;;;
+Services;Kulturelle Leistungen Theater Museum;;;;;;;;;
+Services;Vermietung Gewerblich;;;;;;;;;
+Products;Arzneimittel;4030;5030;AT Verkauf 10%;DE OSS 19%;AT Einkauf 10%;EU Erwerb 10%;;;
+Products;Brennholz;4043;5033;AT Verkauf 13%;DE OSS 7%;AT Einkauf 13%;EU Erwerb 13%;;;
+Products;Milch & Milchmischgetränke (pflanzlich);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Products;Produkte Normalsteuersatz;4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Bücher & Druckerzeugnisse;Begünstigte Bücher & Druckerzeugnisse (AT 10%, DE 7%);4030;5030;AT Verkauf 10%;DE OSS 7%;AT Einkauf 10%;EU Erwerb 10%;;;
+Bücher & Druckerzeugnisse;Sonstige Druckerzeugnisse (AT 20%, DE 19%);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Grundnahrungsmittel;Grundnahrungsmittel (AT 4,9%, DE 7%);;;AT Verkauf 4,9%;DE OSS 7%;AT Einkauf 4,9%;EU Erwerb 4,9%;;;
+Grundnahrungsmittel;Grundnahrungsmittel (AT 10%, DE 7%);4030;5030;AT Verkauf 10%;DE OSS 7%;AT Einkauf 10%;EU Erwerb 10%;;;
+Grundnahrungsmittel;Grundnahrungsmittel (AT 20%, DE 19%);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Kunstgegenstände & Sammlerstücke;Kunst & Sammlerstücke (AT 13%, DE 7%, Regelbesteuerung);4043;5033;AT Verkauf 13%;DE OSS 7%;AT Einkauf 13%;EU Erwerb 13%;;;
+Kunstgegenstände & Sammlerstücke;Kunst & Sammlerstücke (AT 20%, DE 7%, Regelbesteuerung);4000;5000;AT Verkauf 20%;DE OSS 7%;AT Einkauf 20%;EU Erwerb 20%;;;
+Kunstgegenstände & Sammlerstücke;Kunst & Sammlerstücke (AT 20%, DE 19%, Regelbesteuerung);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Landwirtschaftliche Produkte & Futtermittel;Landwirtschaft & Futtermittel (AT 4,9%, DE 7%);;;AT Verkauf 4,9%;DE OSS 7%;AT Einkauf 4,9%;EU Erwerb 4,9%;;;
+Landwirtschaftliche Produkte & Futtermittel;Landwirtschaft & Futtermittel (AT 10%, DE 7%);4030;5030;AT Verkauf 10%;DE OSS 7%;AT Einkauf 10%;EU Erwerb 10%;;;
+Landwirtschaftliche Produkte & Futtermittel;Landwirtschaft & Futtermittel (AT 13%, DE 7%);4043;5033;AT Verkauf 13%;DE OSS 7%;AT Einkauf 13%;EU Erwerb 13%;;;
+Landwirtschaftliche Produkte & Futtermittel;Landwirtschaft & Futtermittel (AT 20%, DE 7%);4000;5000;AT Verkauf 20%;DE OSS 7%;AT Einkauf 20%;EU Erwerb 20%;;;
+Landwirtschaftliche Produkte & Futtermittel;Landwirtschaft & Futtermittel (AT 20%, DE 19%);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Lebende Tiere & Pflanzen;Tiere & Pflanzen (AT 13%, DE 7%);4043;5033;AT Verkauf 13%;DE OSS 7%;AT Einkauf 13%;EU Erwerb 13%;;;
+Lebende Tiere & Pflanzen;Tiere & Pflanzen (AT 13%, DE 19%);4043;5033;AT Verkauf 13%;DE OSS 19%;AT Einkauf 13%;EU Erwerb 13%;;;
+Lebende Tiere & Pflanzen;Tiere & Pflanzen (AT 20%, DE 19%);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Milch & Milchmischgetränke;Begünstigte Milch (AT 4,9%, DE 7%);;;AT Verkauf 4,9%;DE OSS 7%;AT Einkauf 4,9%;EU Erwerb 4,9%;;;
+Milch & Milchmischgetränke;Milchmischgetränke (AT 10%, DE 7%);4030;5030;AT Verkauf 10%;DE OSS 7%;AT Einkauf 10%;EU Erwerb 10%;;;
+Milch & Milchmischgetränke;Milchmischgetränke (AT 20%, DE 19%);4000;5000;AT Verkauf 20%;DE OSS 19%;AT Einkauf 20%;EU Erwerb 20%;;;
+Services;Speisen in der Gastronomie;4300;5410;AT Verkauf 10%;;;;;;
+Services;Beherbergung;4310;5700;AT Verkauf 10%;;;;;;
+Services;Campingvermietung;4310;5700;AT Verkauf 10%;;;;;;
+Services;Dienstleistung Normalsteuersatz;4000;5700;AT Verkauf 20%;;;;;;
+Services;Elektronische Publikation;4030;5700;AT Verkauf 10%;DE OSS 7%;;;;;
+Services;Filmvorführungen & Zirkus;4043;5700;AT Verkauf 13%;;;;;;
+Services;Inland Luftbeförderung;4043;7300;AT Verkauf 13%;;;;;;
+Services;Künstlerische Tätigkeiten;4043;5700;AT Verkauf 13%;;;;;;
+Services;Müllbeseitigung & Abfallentsorgung;4030;7225;AT Verkauf 10%;;;;;;
+Services;Personenbeförderung Inland;4030;7300;AT Verkauf 10%;;;;;;
+Services;Reparatur Fahrräder Schuhe Kleidung;4030;5700;AT Verkauf 10%;;;;;;
+Services;Schwimmbäder & Thermalbehandlung;4043;5700;AT Verkauf 13%;;;;;;
+Services;Sportveranstaltungen;4043;5700;AT Verkauf 13%;;;;;;
+Services;Vermietung Wohnzwecke;4851;7401;AT Verkauf 10%;;;;;;
+Gemeinnützige Leistungen;Gemeinnützige Leistungen (AT 10%);;;AT Verkauf 10%;;;;;;
+Gemeinnützige Leistungen;Gemeinnützige Leistungen (AT befreit);;;AT Verkauf befreit;;;;;;
+Gemeinnützige Leistungen;Gemeinnützige Leistungen (AT 20%);;;AT Verkauf 20%;;;;;;
+Kranken- & Pflegeanstalten;Kranken- & Pflegeanstalten (AT 10%);;;AT Verkauf 10%;;;;;;
+Kranken- & Pflegeanstalten;Kranken- & Pflegeanstalten (AT befreit);;;AT Verkauf befreit;;;;;;
+Kulturelle Leistungen Theater Museum;Kulturelle Leistungen Theater Museum (AT 13%);;;AT Verkauf 13%;;;;;;
+Kulturelle Leistungen Theater Museum;Kulturelle Leistungen Theater Museum (AT befreit);;;AT Verkauf befreit;;;;;;
+Vermietung Gewerblich;Vermietung Gewerblich (AT befreit);;;AT Verkauf befreit;;;;;;
+Vermietung Gewerblich;Vermietung Gewerblich (AT 20%);4850;;AT Verkauf 20%;;;;;;
+Services;Dienstleistungsbezug;;;;;;;;;
+Dienstleistungsbezug;Dienstleistungsbezug 20%;;5700;;;AT Einkauf 20%;;EU Dienstleistung Einkauf 20%;;
+Dienstleistungsbezug;Dienstleistungsbezug 10%;;5700;;;AT Einkauf 10%;;EU Dienstleistung Einkauf 10%;;
+Dienstleistungsbezug;Dienstleistungsbezug 13%;;5700;;;AT Einkauf 13%;;EU Dienstleistung Einkauf 13%;;
+All Item Groups;Einkauf Sonderfälle;;;;;;;;;
+Einkauf Sonderfälle;Reverse Charge Einkauf 20%;;;;;;;;RC Einkauf 20%;
+Einkauf Sonderfälle;Einkauf mit deutscher Vorsteuer 19%;;;;;;;;;DE Einkauf 19%
+Einkauf Sonderfälle;Einkauf mit deutscher Vorsteuer 7%;;;;;;;;;DE Einkauf 7%
