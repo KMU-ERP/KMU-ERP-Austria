@@ -4,7 +4,6 @@ from datetime import date
 
 import frappe
 
-
 SUPPORTED_VOUCHERS = ("Sales Invoice", "Purchase Invoice")
 
 

@@ -1,14 +1,21 @@
 """Regression coverage for the native Company tax-template extension."""
 
 import unittest
+from pkgutil import resolve_name
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import frappe
 from erpnext.setup.doctype.company.company import Company
-from frappe.model.document import _get_extended_class
 
-from kmu_erp_austria.setup import company
+from kmu_erp_austria import hooks
+from kmu_erp_austria.setup import company, tax_setup
+
+try:
+	from frappe.model.document import _get_extended_class
+except ImportError:
+	# Earlier Frappe v16 releases kept the controller factory in base_document.
+	from frappe.model.base_document import _get_extended_class
 
 
 class TestCompanyTaxSetup(unittest.TestCase):
@@ -19,15 +26,8 @@ class TestCompanyTaxSetup(unittest.TestCase):
 		)
 		self.database = Mock()
 		self.enterContext(patch("frappe.db", self.database))
-		with (
-			patch(
-				"frappe.get_hooks",
-				return_value={
-					"Company": ["kmu_erp_austria.setup.company.CompanyTaxSetupMixin"],
-				},
-			),
-			patch("frappe.get_attr", return_value=company.CompanyTaxSetupMixin),
-		):
+		self.enterContext(patch("frappe.get_attr", side_effect=resolve_name))
+		with patch("frappe.get_hooks", return_value=hooks.extend_doctype_class):
 			self.extended_company = _get_extended_class(Company, "Company")
 
 	def doc(
@@ -109,8 +109,11 @@ class TestCompanyTaxSetup(unittest.TestCase):
 
 	def test_native_company_creates_chart_and_cost_center_before_app_tax_setup(self):
 		doc = self.doc()
+		doc.doctype = "Company"
+		doc.currency_changed = False
 		doc.default_cash_account = None
 		doc.default_currency = None
+		self.database._disable_transaction_control = 0
 		operations = Mock()
 		for method in (
 			"create_default_accounts",
@@ -120,8 +123,11 @@ class TestCompanyTaxSetup(unittest.TestCase):
 		):
 			setattr(doc, method, Mock())
 			operations.attach_mock(getattr(doc, method), method)
-		operations.attach_mock(self.provision, "ensure_tax_configuration")
+		# ERPNext v16 can call its native tax setup directly. Exercise the
+		# registered Company hook that provisions the app's numbered accounts.
 		with (
+			patch("frappe.get_doc_hooks", return_value=hooks.doc_events),
+			patch.object(tax_setup, "ensure_tax_configuration", operations.ensure_tax_configuration),
 			patch("erpnext.setup.doctype.company.company.frappe") as native_frappe,
 			patch("erpnext.setup.doctype.company.company.NestedSet.on_update"),
 			patch("erpnext.setup.doctype.company.company.sync_financial_report_templates"),
@@ -129,22 +135,22 @@ class TestCompanyTaxSetup(unittest.TestCase):
 		):
 			native_frappe.local = SimpleNamespace(flags=frappe._dict(ignore_chart_of_accounts=False))
 			native_frappe.flags = frappe._dict(country_change=False, parent_company_changed=False)
+			native_frappe.db.exists.return_value = False
 			native_frappe.db.sql.return_value = []
 			native_frappe.db.get_value.side_effect = (
 				lambda doctype, *args: None if doctype == "Cost Center" else "Existing Department"
 			)
-			doc.on_update()
+			doc.hook(self.extended_company.on_update)(doc)
 		self.assertEqual(
 			operations.mock_calls,
 			[
 				call.create_default_accounts(),
 				call.create_default_warehouses(),
 				call.create_default_cost_center(),
-				call.ensure_tax_configuration(company=doc.name),
 				call.set_default_accounts(),
+				call.ensure_tax_configuration(company=doc.name),
 			],
 		)
-		self.native_setup.assert_not_called()
 
 	def test_extended_method_remains_whitelisted_for_native_company_form_requests(self):
 		method = self.doc().create_default_tax_template.__func__

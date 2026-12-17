@@ -1,6 +1,5 @@
 (() => {
-	frappe.provide("kmu_erp_austria.bmd_account_mapping");
-	const mapping = kmu_erp_austria.bmd_account_mapping;
+	const mapping = frappe.provide("kmu_erp_austria.bmd_account_mapping");
 	const escape = (value) => frappe.utils.escape_html(String(value ?? ""));
 
 	mapping.default_company = (listview) => {
@@ -19,7 +18,13 @@
 					<td>${escape(row.account_number || "—")}</td>
 					<td>${escape(row.account_name || row.erpnext_account)}</td>
 					<td>${escape(__(row.reason || "No matching BMD account was found."))}</td>
-					<td><button type="button" class="btn btn-default btn-xs" data-mapping-row="${index}">${escape(__(row.reason_code === "EXISTING_MAPPING" ? "Review Mappings" : "Create Mapping"))}</button></td>
+					<td><button type="button" class="btn btn-default btn-xs" data-mapping-row="${index}">${escape(
+					__(
+						row.reason_code === "EXISTING_MAPPING"
+							? "Review Mappings"
+							: "Create Mapping"
+					)
+				)}</button></td>
 				</tr>`
 			)
 			.join("");
@@ -38,13 +43,19 @@
 				{
 					fieldname: "result",
 					fieldtype: "HTML",
-					options: `<p>${escape(__("ERPNext accounts checked: {0}", [result.total || 0]))}</p>
-						<p>${escape(__("New mappings: {0}. Already mapped: {1}. Not mapped: {2}.", [
-							result.created || 0,
-							result.already_mapped || 0,
-							unmapped.length,
-						]))}</p>
-						${unmapped.length ? `<h5>${escape(__("Accounts Requiring Manual Mapping"))}</h5>
+					options: `<p>${escape(
+						__("ERPNext accounts checked: {0}", [result.total || 0])
+					)}</p>
+						<p>${escape(
+							__("New mappings: {0}. Already mapped: {1}. Not mapped: {2}.", [
+								result.created || 0,
+								result.already_mapped || 0,
+								unmapped.length,
+							])
+						)}</p>
+						${
+							unmapped.length
+								? `<h5>${escape(__("Accounts Requiring Manual Mapping"))}</h5>
 						<div class="table-responsive" style="max-height: 55vh; overflow: auto;">
 							<table class="table table-bordered">
 								<thead><tr>
@@ -55,7 +66,11 @@
 								</tr></thead>
 								<tbody>${rows}</tbody>
 							</table>
-						</div>` : `<p class="text-success">${escape(__("All eligible ERPNext accounts are mapped."))}</p>`}`,
+						</div>`
+								: `<p class="text-success">${escape(
+										__("All eligible ERPNext accounts are mapped.")
+								  )}</p>`
+						}`,
 				},
 			],
 			primary_action_label: __("Close"),
@@ -66,7 +81,10 @@
 			if (!row) return;
 			dialog.hide();
 			if (row.reason_code === "EXISTING_MAPPING") {
-				frappe.route_options = { company: result.company, erpnext_account: row.erpnext_account };
+				frappe.route_options = {
+					company: result.company,
+					erpnext_account: row.erpnext_account,
+				};
 				frappe.set_route("List", "BMD Account Mapping");
 				return;
 			}
@@ -95,7 +113,11 @@
 				{
 					fieldname: "matching_info",
 					fieldtype: "HTML",
-					options: `<p class="text-muted">${escape(__("Creates mappings for matching account numbers in the selected company. Leading zeros are ignored only when the match is unique. Existing mappings are preserved. Accounts without a unique match are listed for manual mapping."))}</p>`,
+					options: `<p class="text-muted">${escape(
+						__(
+							"Creates mappings for matching account numbers in the selected company. Leading zeros are ignored only when the match is unique. Existing mappings are preserved. Accounts without a unique match are listed for manual mapping."
+						)
+					)}</p>`,
 				},
 			],
 			primary_action_label: __("Automatically Map Accounts"),
@@ -136,7 +158,9 @@
 				frappe.user.has_role("BMD Export Manager") ||
 				frappe.user.has_role("System Manager")
 			) {
-				listview.page.add_inner_button(__("Automatically Map Accounts"), () => mapping.open(listview));
+				listview.page.add_inner_button(__("Automatically Map Accounts"), () =>
+					mapping.open(listview)
+				);
 			}
 		};
 		settings.__bmd_auto_mapping_installed = true;

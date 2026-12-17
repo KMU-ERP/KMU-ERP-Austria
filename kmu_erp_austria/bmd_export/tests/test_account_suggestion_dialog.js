@@ -41,8 +41,12 @@ class Dialog {
 		return chain;
 	}
 }
+const helper = {};
 const frappe = {
-	provide() {},
+	provide(namespace) {
+		assert.equal(namespace, "kmu_erp_austria.account_suggestion");
+		return helper;
+	},
 	utils: { escape_html },
 	ui: {
 		Dialog,
@@ -85,10 +89,8 @@ const frappe = {
 		calls.push(["set_route", ...route]);
 	},
 };
-const namespace = { account_suggestion: {} };
 const context = vm.createContext({
 	frappe,
-	kmu_erp_austria: namespace,
 	__: (message) => message,
 	console,
 	URL,
@@ -100,7 +102,6 @@ const script = fs.readFileSync(
 	"utf8"
 );
 vm.runInContext(script, context);
-const helper = namespace.account_suggestion;
 const tests = [];
 function test(name, run) {
 	tests.push({ name, run });

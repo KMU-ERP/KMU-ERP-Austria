@@ -24,9 +24,7 @@ def _is_valid(row, posting_date: date) -> bool:
 
 def _choose(rows: list, label: str, context: dict[str, Any], condition_fields: tuple[str, ...]):
 	if not rows:
-		raise MappingResolutionError(
-			"MISSING_MAPPING", _("Missing {0} mapping.").format(_(label)), context
-		)
+		raise MappingResolutionError("MISSING_MAPPING", _("Missing {0} mapping.").format(_(label)), context)
 	ranked: list[tuple[tuple[int, int], Any]] = []
 	for row in rows:
 		specificity = sum(bool(row.get(fieldname)) for fieldname in condition_fields)
@@ -130,9 +128,7 @@ class MappingResolver:
 				continue
 			if row.transaction_type not in {transaction_type, "Both"}:
 				continue
-			if Decimal(str(row.tax_rate or 0)).quantize(Decimal("0.001")) != rate.quantize(
-				Decimal("0.001")
-			):
+			if Decimal(str(row.tax_rate or 0)).quantize(Decimal("0.001")) != rate.quantize(Decimal("0.001")):
 				continue
 			if row.tax_category and row.tax_category != tax_category:
 				continue
@@ -200,11 +196,7 @@ class MappingResolver:
 					},
 				)
 			for target_field in {row.target_field for row in valid_rows}:
-				candidates = [
-					row
-					for row in valid_rows
-					if row.target_field == target_field
-				]
+				candidates = [row for row in valid_rows if row.target_field == target_field]
 				row = _choose(
 					candidates,
 					"dimension",

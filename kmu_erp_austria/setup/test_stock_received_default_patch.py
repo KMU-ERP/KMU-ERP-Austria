@@ -17,14 +17,24 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 		self.api = self.enterContext(patch.object(clearing_patch, "frappe"))
 		self.enterContext(patch.object(clearing_patch.click, "echo"))
 		self.company = SimpleNamespace(
-			name="Example AT", country="Austria", chart_of_accounts=clearing_patch.KMU_CHART_OF_ACCOUNTS,
-			create_chart_of_accounts_based_on="Standard Template", existing_company=None,
-			default_currency="USD", stock_received_but_not_billed=None, save=Mock(),
+			name="Example AT",
+			country="Austria",
+			chart_of_accounts=clearing_patch.KMU_CHART_OF_ACCOUNTS,
+			create_chart_of_accounts_based_on="Standard Template",
+			existing_company=None,
+			default_currency="USD",
+			stock_received_but_not_billed=None,
+			save=Mock(),
 		)
 		self.account = frappe._dict(
-			name="3310 - Individuelle Bezeichnung - EA", company=self.company.name,
-			account_type="Stock Received But Not Billed", root_type="Liability", report_type="Balance Sheet",
-			is_group=0, disabled=0, account_currency="USD",
+			name="3310 - Individuelle Bezeichnung - EA",
+			company=self.company.name,
+			account_type="Stock Received But Not Billed",
+			root_type="Liability",
+			report_type="Balance Sheet",
+			is_group=0,
+			disabled=0,
+			account_currency="USD",
 		)
 		self.api.get_all.return_value = [self.company.name]
 		self.api.get_doc.side_effect = self.get_doc
@@ -33,15 +43,23 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 		self.parent = "Individually numbered parent - EA"
 		self.created = []
 		self.parent_queries = []
-		self.chart_path = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="kmu-3310-patch-"))) / "chart.json"
-		self.write_chart({
-			"Liabilities from spreadsheet": {
-				"is_group": 1, "root_type": "Liability", "account_currency": "EUR",
-				"Clearing label from spreadsheet": {
-					"account_number": "3310", "account_type": "Stock Received But Not Billed", "is_group": 0,
+		self.chart_path = (
+			Path(self.enterContext(tempfile.TemporaryDirectory(prefix="kmu-3310-patch-"))) / "chart.json"
+		)
+		self.write_chart(
+			{
+				"Liabilities from spreadsheet": {
+					"is_group": 1,
+					"root_type": "Liability",
+					"account_currency": "EUR",
+					"Clearing label from spreadsheet": {
+						"account_number": "3310",
+						"account_type": "Stock Received But Not Billed",
+						"is_group": 0,
+					},
 				},
-			},
-		})
+			}
+		)
 		self.api.get_app_path.return_value = str(self.chart_path)
 
 	def tearDown(self):
@@ -69,8 +87,13 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 			return self.company
 		values = dict(doctype_or_values)
 		self.created.append(values)
-		doc = SimpleNamespace(**values, name="3310 - Native new account - EA", disabled=0,
-			root_type="Liability", report_type="Balance Sheet")
+		doc = SimpleNamespace(
+			**values,
+			name="3310 - Native new account - EA",
+			disabled=0,
+			root_type="Liability",
+			report_type="Balance Sheet",
+		)
 		doc.insert = Mock(return_value=doc)
 		self.insert = doc.insert
 		return doc
@@ -79,7 +102,9 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 		clearing_patch.execute()
 		self.assertEqual(self.company.stock_received_but_not_billed, self.account.name)
 		self.company.save.assert_called_once_with(ignore_permissions=True)
-		self.assertEqual(self.api.db.get_value.call_args.args[1], {"account_number": "3310", "company": self.company.name})
+		self.assertEqual(
+			self.api.db.get_value.call_args.args[1], {"account_number": "3310", "company": self.company.name}
+		)
 		self.assertFalse(self.created)
 
 	def test_rerun_preserves_existing_default_without_saving_again(self):
@@ -97,8 +122,12 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 		self.assertFalse(self.created)
 
 	def test_foreign_countries_and_other_charts_are_untouched(self):
-		for country, chart in (("Germany", clearing_patch.KMU_CHART_OF_ACCOUNTS),
-			("Austria", "Standard"), ("Austria", "Other Austrian Chart"), ("Switzerland", "Standard")):
+		for country, chart in (
+			("Germany", clearing_patch.KMU_CHART_OF_ACCOUNTS),
+			("Austria", "Standard"),
+			("Austria", "Other Austrian Chart"),
+			("Switzerland", "Standard"),
+		):
 			with self.subTest(country=country, chart=chart):
 				self.company.country, self.company.chart_of_accounts = country, chart
 				clearing_patch.execute()
@@ -128,9 +157,15 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 
 	def test_unsuitable_existing_account_is_preserved_and_not_assigned(self):
 		original = self.account.copy()
-		for changes in ({"company": "Other company"}, {"is_group": 1}, {"disabled": 1},
-			{"account_type": "Payable"}, {"root_type": "Asset"}, {"report_type": "Profit and Loss"},
-			{"account_currency": "EUR"}):
+		for changes in (
+			{"company": "Other company"},
+			{"is_group": 1},
+			{"disabled": 1},
+			{"account_type": "Payable"},
+			{"root_type": "Asset"},
+			{"report_type": "Profit and Loss"},
+			{"account_currency": "EUR"},
+		):
 			with self.subTest(changes=changes):
 				self.account = frappe._dict({**original, **changes})
 				clearing_patch.execute()
@@ -141,25 +176,55 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 	def test_missing_account_uses_chart_label_resolved_parent_and_company_currency(self):
 		self.account = None
 		clearing_patch.execute()
-		self.assertEqual(self.created, [{
-			"doctype": "Account", "account_name": "Clearing label from spreadsheet", "account_number": "3310",
-			"company": self.company.name, "account_currency": "USD", "parent_account": self.parent,
-			"account_type": "Stock Received But Not Billed", "is_group": 0,
-		}])
-		self.assertEqual(self.parent_queries, [{
-			"company": self.company.name, "is_group": 1, "disabled": 0, "root_type": "Liability",
-			"account_name": "Liabilities from spreadsheet",
-		}])
+		self.assertEqual(
+			self.created,
+			[
+				{
+					"doctype": "Account",
+					"account_name": "Clearing label from spreadsheet",
+					"account_number": "3310",
+					"company": self.company.name,
+					"account_currency": "USD",
+					"parent_account": self.parent,
+					"account_type": "Stock Received But Not Billed",
+					"is_group": 0,
+				}
+			],
+		)
+		self.assertEqual(
+			self.parent_queries,
+			[
+				{
+					"company": self.company.name,
+					"is_group": 1,
+					"disabled": 0,
+					"root_type": "Liability",
+					"account_name": "Liabilities from spreadsheet",
+				}
+			],
+		)
 		self.insert.assert_called_once_with(ignore_permissions=True)
 		self.company.save.assert_called_once_with(ignore_permissions=True)
 
 	def test_numbered_nested_chart_parent_is_resolved_by_number(self):
 		self.account = None
-		self.write_chart({"Liabilities": {"is_group": 1, "root_type": "Liability", "Subgroup": {
-			"is_group": 1, "account_number": "330", "Clearing": {
-				"account_number": "3310", "account_type": "Stock Received But Not Billed", "is_group": 0,
-			},
-		}}})
+		self.write_chart(
+			{
+				"Liabilities": {
+					"is_group": 1,
+					"root_type": "Liability",
+					"Subgroup": {
+						"is_group": 1,
+						"account_number": "330",
+						"Clearing": {
+							"account_number": "3310",
+							"account_type": "Stock Received But Not Billed",
+							"is_group": 0,
+						},
+					},
+				}
+			}
+		)
 		clearing_patch.execute()
 		self.assertEqual(self.parent_queries[0]["account_number"], "330")
 		self.assertNotIn("account_name", self.parent_queries[0])
@@ -167,17 +232,39 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 
 	def test_missing_or_malformed_chart_definition_and_unresolved_parent_do_not_create_account(self):
 		self.account = None
-		for tree in ({}, {"Invalid root clearing": {"account_number": "3310", "account_type": "Stock Received But Not Billed"}},
-			{"Liabilities": {"is_group": 1, "Clearing": {"account_number": "3310", "account_type": "Payable"}}}):
+		for tree in (
+			{},
+			{
+				"Invalid root clearing": {
+					"account_number": "3310",
+					"account_type": "Stock Received But Not Billed",
+				}
+			},
+			{
+				"Liabilities": {
+					"is_group": 1,
+					"Clearing": {"account_number": "3310", "account_type": "Payable"},
+				}
+			},
+		):
 			with self.subTest(tree=tree):
 				self.write_chart(tree)
 				clearing_patch.execute()
 		self.assertFalse(self.created)
 		self.company.save.assert_not_called()
 		self.parent = None
-		self.write_chart({"Liabilities": {"is_group": 1, "Clearing": {
-			"account_number": "3310", "account_type": "Stock Received But Not Billed", "is_group": 0,
-		}}})
+		self.write_chart(
+			{
+				"Liabilities": {
+					"is_group": 1,
+					"Clearing": {
+						"account_number": "3310",
+						"account_type": "Stock Received But Not Billed",
+						"is_group": 0,
+					},
+				}
+			}
+		)
 		clearing_patch.execute()
 		self.assertFalse(self.created)
 		self.company.save.assert_not_called()
@@ -190,11 +277,13 @@ class TestStockReceivedDefaultPatch(unittest.TestCase):
 	def test_native_account_validation_failure_propagates_before_company_default_is_set(self):
 		self.account = None
 		original_get_doc = self.api.get_doc.side_effect
+
 		def rejecting_account(doctype_or_values, name=None):
 			doc = original_get_doc(doctype_or_values, name)
 			if isinstance(doctype_or_values, dict):
 				doc.insert.side_effect = frappe.ValidationError("Account validation failed")
 			return doc
+
 		self.api.get_doc.side_effect = rejecting_account
 		with self.assertRaises(frappe.ValidationError):
 			clearing_patch.execute()

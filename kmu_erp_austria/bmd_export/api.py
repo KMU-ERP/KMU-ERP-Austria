@@ -12,19 +12,23 @@ from kmu_erp_austria.bmd_export.security import (
 	require_export_role,
 	require_manager_role,
 )
+from kmu_erp_austria.bmd_export.services.account_import import (
+	import_accounts as import_account_rows,
+)
+from kmu_erp_austria.bmd_export.services.account_import import (
+	preview_accounts,
+)
+from kmu_erp_austria.bmd_export.services.account_mapping import auto_map_accounts as auto_map_account_rows
 from kmu_erp_austria.bmd_export.services.jobs import enqueue_batch, validate_batch
 from kmu_erp_austria.bmd_export.services.naming import (
 	render_filename_stem,
 	safe_extension,
 	unique_export_filename,
 )
-from kmu_erp_austria.bmd_export.services.account_import import (
-	import_accounts as import_account_rows,
-	preview_accounts,
-)
-from kmu_erp_austria.bmd_export.services.account_mapping import auto_map_accounts as auto_map_account_rows
 from kmu_erp_austria.bmd_export.services.party_import import (
 	import_party_accounts as import_party_account_rows,
+)
+from kmu_erp_austria.bmd_export.services.party_import import (
 	preview_party_accounts,
 )
 
@@ -192,17 +196,37 @@ def create_party_mapping(company: str, party_type: str, party: str) -> dict:
 		frappe.throw(_("The ERPNext party is disabled."))
 	# The same lock is used by the import and automatic number allocation.
 	frappe.db.get_value("BMD Export Settings", company, "name", for_update=True)
-	existing = frappe.get_list("BMD Party Mapping", filters={"company": company, "party_type": party_type, "party": party}, fields=["name", "bmd_person_account"], order_by="creation desc", limit_page_length=2)
+	existing = frappe.get_list(
+		"BMD Party Mapping",
+		filters={"company": company, "party_type": party_type, "party": party},
+		fields=["name", "bmd_person_account"],
+		order_by="creation desc",
+		limit_page_length=2,
+	)
 	if len(existing) > 1:
 		return {"existing": True, "multiple": True}
 	if existing:
 		return {"name": existing[0].name, "account_number": existing[0].bmd_person_account, "existing": True}
-	mapping = frappe.get_doc({"doctype": "BMD Party Mapping", "company": company, "party_type": party_type, "party": party, "active": 1}).insert()
+	mapping = frappe.get_doc(
+		{
+			"doctype": "BMD Party Mapping",
+			"company": company,
+			"party_type": party_type,
+			"party": party,
+			"active": 1,
+		}
+	).insert()
 	return {"name": mapping.name, "account_number": mapping.bmd_person_account, "existing": False}
 
 
 @frappe.whitelist(methods=["POST"])
-def preview_party_import(company: str, party_type: str, file_url: str | None = None, source: str = "BMD File", create_missing: int | str = 0) -> dict:
+def preview_party_import(
+	company: str,
+	party_type: str,
+	file_url: str | None = None,
+	source: str = "BMD File",
+	create_missing: int | str = 0,
+) -> dict:
 	_require_party_import(company, party_type, create_missing=create_missing)
 	try:
 		return preview_party_accounts(company, party_type, file_url, source, create_missing)
@@ -211,9 +235,20 @@ def preview_party_import(company: str, party_type: str, file_url: str | None = N
 
 
 @frappe.whitelist(methods=["POST"])
-def import_party_accounts(company: str, party_type: str, file_url: str | None = None, source: str = "BMD File", create_missing: int | str = 0, party_group: str | None = None, territory: str | None = None, skip_invalid: int | str = 0) -> dict:
+def import_party_accounts(
+	company: str,
+	party_type: str,
+	file_url: str | None = None,
+	source: str = "BMD File",
+	create_missing: int | str = 0,
+	party_group: str | None = None,
+	territory: str | None = None,
+	skip_invalid: int | str = 0,
+) -> dict:
 	_require_party_import(company, party_type, write=True, create_missing=create_missing)
 	try:
-		return import_party_account_rows(company, party_type, file_url, source, create_missing, party_group, territory, skip_invalid)
+		return import_party_account_rows(
+			company, party_type, file_url, source, create_missing, party_group, territory, skip_invalid
+		)
 	except ValueError as error:
 		frappe.throw(str(error))

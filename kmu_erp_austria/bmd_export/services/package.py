@@ -9,7 +9,6 @@ from frappe import _
 
 from kmu_erp_austria.bmd_export.services.models import AttachmentPayload
 
-
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
@@ -24,7 +23,7 @@ def _zip_info(filename: str) -> zipfile.ZipInfo:
 		or filename.startswith(("/", "\\"))
 		or "/" in filename
 		or "\\" in filename
-		or re.search(r'[:\x00-\x1f\x7f]', filename)
+		or re.search(r"[:\x00-\x1f\x7f]", filename)
 	):
 		raise ValueError(_("ZIP entry {0} must be a plain filename.").format(repr(filename)))
 	info = zipfile.ZipInfo(filename=filename, date_time=ZIP_TIMESTAMP)
@@ -44,7 +43,9 @@ def build_zip(
 		raise ValueError(_("ZIP contains duplicate filenames."))
 	buffer = io.BytesIO()
 	with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-		archive.writestr(_zip_info(csv_filename), csv_content, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+		archive.writestr(
+			_zip_info(csv_filename), csv_content, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9
+		)
 		for attachment in sorted(attachments, key=lambda item: item.export_name.casefold()):
 			archive.writestr(
 				_zip_info(attachment.export_name),

@@ -12,8 +12,16 @@ PARTY_NUMBERING_DEFAULTS = {
 	"Supplier": ("supplier", 300000, 399999, 299999),
 }
 PARTY_NUMBERING_LABELS = {
-	"Customer": ("Customer Account Range Start", "Customer Account Range End", "Current Customer Account Counter"),
-	"Supplier": ("Supplier Account Range Start", "Supplier Account Range End", "Current Supplier Account Counter"),
+	"Customer": (
+		"Customer Account Range Start",
+		"Customer Account Range End",
+		"Current Customer Account Counter",
+	),
+	"Supplier": (
+		"Supplier Account Range Start",
+		"Supplier Account Range End",
+		"Current Supplier Account Counter",
+	),
 }
 NUMBERING_FIELDS = [
 	f"{prefix}_account_{suffix}"
@@ -55,7 +63,9 @@ def _values(settings, party_type: str) -> tuple[int, int, int]:
 		frappe.throw(_("{0} account range start must not exceed its end.").format(_(party_type)))
 	if counter < start - 1 or counter > end:
 		frappe.throw(
-			_("{0} account counter must be between range start minus one and range end.").format(_(party_type))
+			_("{0} account counter must be between range start minus one and range end.").format(
+				_(party_type)
+			)
 		)
 	return start, end, counter
 
@@ -70,7 +80,9 @@ def _settings(company: str):
 	)
 	if not settings:
 		frappe.throw(
-			_("Create BMD Export Settings for company {0} before assigning party account numbers.").format(company)
+			_("Create BMD Export Settings for company {0} before assigning party account numbers.").format(
+				company
+			)
 		)
 	return settings
 
@@ -106,7 +118,7 @@ def allocate_account_number(company: str, party_type: str) -> str:
 	"""Reserve one number in the current transaction; callers control commit/rollback."""
 	_party_defaults(party_type)
 	settings = _settings(company)
-	start, end, counter = _values(settings, party_type)
+	_start, end, counter = _values(settings, party_type)
 	rows = _mappings(company)
 	occupied = {number for row in rows if (number := _mapped_number(row)) is not None}
 	next_number = counter + 1
@@ -114,7 +126,9 @@ def allocate_account_number(company: str, party_type: str) -> str:
 		next_number += 1
 	if next_number > end:
 		frappe.throw(
-			_("The {0} account number range is exhausted. Extend the range in BMD Export Settings.").format(_(party_type))
+			_("The {0} account number range is exhausted. Extend the range in BMD Export Settings.").format(
+				_(party_type)
+			)
 		)
 	_write_counter(settings, party_type, next_number)
 	return str(next_number)
@@ -159,14 +173,18 @@ def validate_party_numbering_settings(doc) -> None:
 			old_start, old_end, old_counter = _values(previous, party_type)
 			if old_counter >= old_start and not start <= old_counter <= end:
 				frappe.throw(
-					_("The {0} account range must include the last assigned account number {1}.").format(_(party_type), old_counter)
+					_("The {0} account range must include the last assigned account number {1}.").format(
+						_(party_type), old_counter
+					)
 				)
 		else:
 			old_start, old_end = start, end
 		for number in used:
 			if old_start <= number <= old_end and not start <= number <= end:
 				frappe.throw(
-					_("The {0} account range must include the already assigned account number {1}.").format(_(party_type), number)
+					_("The {0} account range must include the already assigned account number {1}.").format(
+						_(party_type), number
+					)
 				)
 		for suffix, value in zip(("start", "end", "counter"), (start, end, counter), strict=True):
 			doc.set(f"{prefix}_account_{suffix}", str(value))
@@ -185,5 +203,7 @@ def validate_party_mapping_number(doc) -> None:
 			continue
 		if row.party_type != doc.party_type or row.party != doc.party:
 			frappe.throw(
-				_("BMD person account {0} is already assigned to another customer or supplier in this company.").format(doc.bmd_person_account)
+				_(
+					"BMD person account {0} is already assigned to another customer or supplier in this company."
+				).format(doc.bmd_person_account)
 			)

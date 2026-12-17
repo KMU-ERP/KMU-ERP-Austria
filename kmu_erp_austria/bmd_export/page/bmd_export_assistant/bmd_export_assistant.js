@@ -38,7 +38,11 @@ frappe.pages["bmd-export-assistant"].on_page_load = function (wrapper) {
 			default: 1,
 		},
 	].forEach((definition) => {
-		const control = frappe.ui.form.make_control({ df: definition, parent: form, render_input: true });
+		const control = frappe.ui.form.make_control({
+			df: definition,
+			parent: form,
+			render_input: true,
+		});
 		control.set_value(definition.default || "");
 		fields[definition.fieldname] = control;
 	});
@@ -73,7 +77,9 @@ frappe.pages["bmd-export-assistant"].on_page_load = function (wrapper) {
 				});
 			} else if (response.message.status === "Ready") {
 				frappe.show_alert({
-					message: __("Preview is ready. Select Generate Export to create the CSV and ZIP files."),
+					message: __(
+						"Preview is ready. Select Generate Export to create the CSV and ZIP files."
+					),
 					indicator: "green",
 				});
 			}

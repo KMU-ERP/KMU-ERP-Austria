@@ -24,8 +24,17 @@ class BMDExportProfile(Document):
 				self.doctype,
 				self.name,
 				[
-					"is_standard", "is_active", "delimiter", "encoding", "decimal_separator", "date_format", "line_ending",
-					"money_precision", "tax_rate_precision", "exchange_rate_precision", "quantity_precision",
+					"is_standard",
+					"is_active",
+					"delimiter",
+					"encoding",
+					"decimal_separator",
+					"date_format",
+					"line_ending",
+					"money_precision",
+					"tax_rate_precision",
+					"exchange_rate_precision",
+					"quantity_precision",
 				],
 				as_dict=True,
 			)
@@ -40,12 +49,21 @@ class BMDExportProfile(Document):
 				format_changed = any(
 					self.get(fieldname) != previous.get(fieldname)
 					for fieldname in (
-						"delimiter", "encoding", "decimal_separator", "date_format", "line_ending",
-						"money_precision", "tax_rate_precision", "exchange_rate_precision", "quantity_precision",
+						"delimiter",
+						"encoding",
+						"decimal_separator",
+						"date_format",
+						"line_ending",
+						"money_precision",
+						"tax_rate_precision",
+						"exchange_rate_precision",
+						"quantity_precision",
 					)
 				)
 				if format_changed or old_columns != new_columns or not self.is_standard or not self.is_active:
-					frappe.throw(_("The app-provided BMD standard profile is immutable; create a copy instead."))
+					frappe.throw(
+						_("The app-provided BMD standard profile is immutable; create a copy instead.")
+					)
 		if self.delimiter not in SUPPORTED_DELIMITERS:
 			frappe.throw(_("Unsupported BMD delimiter."))
 		if self.encoding not in SUPPORTED_ENCODINGS:

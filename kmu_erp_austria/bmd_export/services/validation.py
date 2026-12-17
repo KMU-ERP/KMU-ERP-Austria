@@ -38,7 +38,8 @@ def overlapping_mapping_exists(doc, identifying_filters: dict, *, for_update: bo
 	query_args = {"filters": filters, "fields": ["valid_from", "valid_to"]}
 	rows = (
 		frappe.get_all(doc.doctype, run=False, **query_args).for_update().run(as_dict=True)
-		if for_update else frappe.get_all(doc.doctype, **query_args)
+		if for_update
+		else frappe.get_all(doc.doctype, **query_args)
 	)
 	for row in rows:
 		left_start = getdate(doc.valid_from) if doc.valid_from else date.min

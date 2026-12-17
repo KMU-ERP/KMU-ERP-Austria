@@ -1,19 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from frappe import _
 
 from kmu_erp_austria.bmd_export.services.models import (
+	ZERO,
 	BookingLine,
 	NormalizedInvoice,
 	NormalizedItem,
 	NormalizedTax,
-	ZERO,
 )
-
 
 CENT = Decimal("0.01")
 EU_COUNTRIES = {
@@ -62,11 +61,13 @@ def item_account_context(invoice: NormalizedInvoice, item: NormalizedItem) -> di
 		"item_group": item.item_group,
 	}
 	if item.bmd_source_account_origin:
-		context.update({
-			"invoice_account": item.account,
-			"item_code": item.item_code,
-			"account_source": item.bmd_source_account_origin,
-		})
+		context.update(
+			{
+				"invoice_account": item.account,
+				"item_code": item.item_code,
+				"account_source": item.bmd_source_account_origin,
+			}
+		)
 	return context
 
 
@@ -99,9 +100,7 @@ def _tax_amount(mapping, tax: NormalizedTax, net: Decimal) -> Decimal:
 		return abs(net) * abs(tax.rate) / Decimal("100")
 	if source == "Zero":
 		return ZERO
-	raise TransformError(
-		"INVALID_TAX_MAPPING", _("Unsupported tax amount source {0}.").format(repr(source))
-	)
+	raise TransformError("INVALID_TAX_MAPPING", _("Unsupported tax amount source {0}.").format(repr(source)))
 
 
 def _tax_sign(mapping, amount_sign: Decimal) -> Decimal:
@@ -152,7 +151,9 @@ def _group_key(group: _Group) -> tuple:
 
 def _mapped_tax_components(invoice: NormalizedInvoice, item: NormalizedItem, resolver):
 	taxes = item.taxes or (
-		NormalizedTax(tax_row="", account=None, rate=ZERO, amount=ZERO, taxable_amount=abs(item.base_net_amount)),
+		NormalizedTax(
+			tax_row="", account=None, rate=ZERO, amount=ZERO, taxable_amount=abs(item.base_net_amount)
+		),
 	)
 	components = []
 	for tax in taxes:
@@ -210,9 +211,7 @@ def _apply_rounding(groups: list[_Group], invoice: NormalizedInvoice) -> None:
 			),
 		)
 	if invoice.currency != invoice.company_currency:
-		raw_foreign_gross = sum(
-			(group.foreign_net + group.foreign_included_tax for group in groups), ZERO
-		)
+		raw_foreign_gross = sum((group.foreign_net + group.foreign_included_tax for group in groups), ZERO)
 		if abs(abs(invoice.grand_total) - raw_foreign_gross) > rounding_tolerance:
 			raise TransformError(
 				"FOREIGN_GROSS_RECONCILIATION_FAILED",
@@ -241,9 +240,7 @@ def _apply_rounding(groups: list[_Group], invoice: NormalizedInvoice) -> None:
 
 	if invoice.currency != invoice.company_currency:
 		foreign_gross_target = money(abs(invoice.grand_total))
-		foreign_current = sum(
-			(group.foreign_net + group.foreign_included_tax for group in groups), ZERO
-		)
+		foreign_current = sum((group.foreign_net + group.foreign_included_tax for group in groups), ZERO)
 		foreign_residual = foreign_gross_target - foreign_current
 		largest.foreign_included_tax += foreign_residual
 
@@ -260,9 +257,7 @@ def build_booking_lines(invoice: NormalizedInvoice, settings, resolver) -> list[
 			tax_category=invoice.tax_category,
 			item_group=item.item_group,
 		)
-		dimensions = resolver.dimensions(
-			item.cost_center, item.project, item.accounting_dimensions
-		)
+		dimensions = resolver.dimensions(item.cost_center, item.project, item.accounting_dimensions)
 		components, (export_tax, export_mapping, export_amount) = _mapped_tax_components(
 			invoice, item, resolver
 		)
@@ -284,7 +279,7 @@ def build_booking_lines(invoice: NormalizedInvoice, settings, resolver) -> list[
 		foreign_net = abs(item.net_amount)
 		group.net += base_net
 		group.foreign_net += foreign_net
-		for tax, mapping, amount in components:
+		for _tax, mapping, amount in components:
 			if mapping.tax_included_in_gross:
 				group.included_tax += amount
 				group.foreign_included_tax += amount / invoice.conversion_rate
@@ -328,9 +323,7 @@ def build_booking_lines(invoice: NormalizedInvoice, settings, resolver) -> list[
 		if invoice.currency != invoice.company_currency:
 			values.update(
 				{
-					"fwbetrag": money(
-						(group.foreign_net + group.foreign_included_tax) * amount_sign
-					),
+					"fwbetrag": money((group.foreign_net + group.foreign_included_tax) * amount_sign),
 					"fwsteuer": money(group.foreign_bmd_tax * tax_sign),
 					"waehrung": invoice.currency,
 				}
@@ -340,9 +333,7 @@ def build_booking_lines(invoice: NormalizedInvoice, settings, resolver) -> list[
 
 		kore_rows: list[dict[str, Any]] = []
 		if settings.use_kore_allocation_rows and group.dimensions:
-			kore_rows.append(
-				{"satzart": 1, "kobetrag": money(group.net * amount_sign), **group.dimensions}
-			)
+			kore_rows.append({"satzart": 1, "kobetrag": money(group.net * amount_sign), **group.dimensions})
 		else:
 			values.update(group.dimensions)
 			if not values.get("kost") and settings.default_cost_center:

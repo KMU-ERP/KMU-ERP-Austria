@@ -8,7 +8,6 @@ import frappe
 from kmu_erp_austria.bmd_export import api
 from kmu_erp_austria.bmd_export.services.account_mapping import auto_map_accounts
 
-
 COMPANY = "Mapping Test Company"
 
 
@@ -38,9 +37,7 @@ class TestBMDAutomaticAccountMapping(unittest.TestCase):
 
 	def filtered_rows(self, doctype, rows, kwargs):
 		filters = kwargs.get("filters", {})
-		return [
-			row for row in rows if all(row.get(key) == value for key, value in filters.items())
-		]
+		return [row for row in rows if all(row.get(key) == value for key, value in filters.items())]
 
 	def new_mapping(self, values):
 		self.assertEqual(values["doctype"], "BMD Account Mapping")
@@ -128,8 +125,12 @@ class TestBMDAutomaticAccountMapping(unittest.TestCase):
 		first = auto_map_accounts(COMPANY)
 		second = auto_map_accounts(COMPANY)
 
-		self.assertEqual(first, {"company": COMPANY, "total": 1, "created": 1, "already_mapped": 0, "unmapped": []})
-		self.assertEqual(second, {"company": COMPANY, "total": 1, "created": 0, "already_mapped": 1, "unmapped": []})
+		self.assertEqual(
+			first, {"company": COMPANY, "total": 1, "created": 1, "already_mapped": 0, "unmapped": []}
+		)
+		self.assertEqual(
+			second, {"company": COMPANY, "total": 1, "created": 0, "already_mapped": 1, "unmapped": []}
+		)
 		self.assertEqual(len(self.inserted), 1)
 
 	def test_only_enabled_leaf_accounts_of_selected_company_are_considered(self):
@@ -273,7 +274,9 @@ class TestBMDAutomaticAccountMappingAPI(unittest.TestCase):
 		self.map_accounts = self.enterContext(patch.object(api, "auto_map_account_rows"))
 
 	def test_endpoint_requires_post_and_authenticated_user(self):
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[api.auto_map_accounts], ["POST"])
+		self.assertSequenceEqual(
+			frappe.allowed_http_methods_for_whitelisted_func[api.auto_map_accounts], ["POST"]
+		)
 		self.assertNotIn(api.auto_map_accounts, frappe.guest_methods)
 
 	def test_permissions_are_checked_before_mapping(self):
@@ -313,6 +316,7 @@ class TestBMDAutomaticAccountMappingAPI(unittest.TestCase):
 			("BMD Account Mapping", "create"),
 		):
 			with self.subTest(denied=denied):
+
 				def permission(doctype, ptype, **kwargs):
 					if (doctype, ptype) == denied:
 						raise frappe.PermissionError

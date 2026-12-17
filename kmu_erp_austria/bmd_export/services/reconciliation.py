@@ -5,7 +5,7 @@ from decimal import Decimal
 import frappe
 from frappe import _
 
-from kmu_erp_austria.bmd_export.services.models import BookingLine, NormalizedInvoice, ZERO
+from kmu_erp_austria.bmd_export.services.models import ZERO, BookingLine, NormalizedInvoice
 from kmu_erp_austria.bmd_export.services.transform import CENT, TransformError, money
 
 
@@ -17,14 +17,10 @@ def reconcile_invoice(invoice: NormalizedInvoice, lines: list[BookingLine]) -> N
 	if money(actual_gross) != expected_gross:
 		raise TransformError(
 			"INVOICE_RECONCILIATION_FAILED",
-			_("BMD gross {0} does not match invoice gross {1}.").format(
-				actual_gross, expected_gross
-			),
+			_("BMD gross {0} does not match invoice gross {1}.").format(actual_gross, expected_gross),
 		)
 	for line in lines:
-		kore_total = sum(
-			(Decimal(str(row.get("kobetrag") or 0)) for row in line.kore_rows), ZERO
-		)
+		kore_total = sum((Decimal(str(row.get("kobetrag") or 0)) for row in line.kore_rows), ZERO)
 		if line.kore_rows and money(kore_total) != money(line.net_amount):
 			raise TransformError(
 				"KORE_RECONCILIATION_FAILED",
@@ -55,9 +51,7 @@ def reconcile_gl(invoice: NormalizedInvoice) -> None:
 	if not rows:
 		raise TransformError(
 			"GL_RECONCILIATION_FAILED",
-			_("No control-account GL Entry exists for {0} {1}.").format(
-				_(invoice.doctype), invoice.name
-			),
+			_("No control-account GL Entry exists for {0} {1}.").format(_(invoice.doctype), invoice.name),
 		)
 	if invoice.doctype == "Purchase Invoice":
 		source = frappe.get_doc(invoice.doctype, invoice.name)
@@ -94,13 +88,9 @@ def reconcile_gl(invoice: NormalizedInvoice) -> None:
 	if actual != expected:
 		raise TransformError(
 			"GL_RECONCILIATION_FAILED",
-			_("Control-account GL amount {0} does not match invoice amount {1}.").format(
-				actual, expected
-			),
+			_("Control-account GL amount {0} does not match invoice amount {1}.").format(actual, expected),
 		)
 
 
 def _gl_amount(rows) -> Decimal:
-	return money(
-		sum((Decimal(str(row.debit or 0)) - Decimal(str(row.credit or 0)) for row in rows), ZERO)
-	)
+	return money(sum((Decimal(str(row.debit or 0)) - Decimal(str(row.credit or 0)) for row in rows), ZERO))

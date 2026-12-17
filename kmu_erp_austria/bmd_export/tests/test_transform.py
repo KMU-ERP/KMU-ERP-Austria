@@ -12,7 +12,11 @@ from unittest.mock import Mock
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_COLUMNS
 from kmu_erp_austria.bmd_export.services.csv_renderer import render_csv
 from kmu_erp_austria.bmd_export.services.models import NormalizedInvoice, NormalizedItem, NormalizedTax
-from kmu_erp_austria.bmd_export.services.transform import TransformError, build_booking_lines, serialize_booking_lines
+from kmu_erp_austria.bmd_export.services.transform import (
+	TransformError,
+	build_booking_lines,
+	serialize_booking_lines,
+)
 
 
 class Resolver:
@@ -142,8 +146,11 @@ class TestBMDTransform(unittest.TestCase):
 	def test_sales_and_purchase_csv_keep_small_tax_amounts_numeric_and_dates_in_date_columns(self):
 		profile = SimpleNamespace(
 			columns=[SimpleNamespace(field_name=name) for name in DEFAULT_COLUMNS],
-			delimiter=";", line_ending="CRLF", date_format="%d.%m.%Y",
-			decimal_separator=",", encoding="utf-8-sig",
+			delimiter=";",
+			line_ending="CRLF",
+			date_format="%d.%m.%Y",
+			decimal_separator=",",
+			encoding="utf-8-sig",
 		)
 		for doctype, is_return, amount_prefix, tax_prefix, sign_rule, tax_code in (
 			("Purchase Invoice", False, "-", "", "Standard Input Tax", "2"),
@@ -155,16 +162,27 @@ class TestBMDTransform(unittest.TestCase):
 				with self.subTest(doctype=doctype, tax=tax, is_return=is_return):
 					original = invoice(doctype, is_return=is_return)
 					item = replace(
-						original.items[0], net_amount=Decimal(net), base_net_amount=Decimal(net),
-						taxes=(replace(original.items[0].taxes[0], amount=Decimal(tax), taxable_amount=Decimal(net)),),
+						original.items[0],
+						net_amount=Decimal(net),
+						base_net_amount=Decimal(net),
+						taxes=(
+							replace(
+								original.items[0].taxes[0], amount=Decimal(tax), taxable_amount=Decimal(net)
+							),
+						),
 					)
 					normalized = replace(
-						original, items=(item,), base_net_total=Decimal(net),
-						base_grand_total=Decimal(gross), grand_total=Decimal(gross),
-						posting_date=date(2026, 10, 5), belegdatum=date(2026, 9, 29),
+						original,
+						items=(item,),
+						base_net_total=Decimal(net),
+						base_grand_total=Decimal(gross),
+						grand_total=Decimal(gross),
+						posting_date=date(2026, 10, 5),
+						belegdatum=date(2026, 9, 29),
 					)
 					lines = build_booking_lines(
-						normalized, settings(include_booking_date=1),
+						normalized,
+						settings(include_booking_date=1),
 						Resolver(self.mapping(sign_rule, bmd_tax_code=tax_code)),
 					)
 					content = render_csv(serialize_booking_lines(lines, ["ER.pdf"]), profile)
@@ -180,9 +198,15 @@ class TestBMDTransform(unittest.TestCase):
 	def test_foreign_sales_and_purchases_render_exchange_tax_and_kore_with_decimal_comma(self):
 		profile = SimpleNamespace(
 			columns=[SimpleNamespace(field_name=name) for name in DEFAULT_COLUMNS],
-			delimiter=";", line_ending="CRLF", date_format="%d.%m.%Y",
-			decimal_separator=",", encoding="utf-8-sig", money_precision=2,
-			tax_rate_precision=3, exchange_rate_precision=8, quantity_precision=6,
+			delimiter=";",
+			line_ending="CRLF",
+			date_format="%d.%m.%Y",
+			decimal_separator=",",
+			encoding="utf-8-sig",
+			money_precision=2,
+			tax_rate_precision=3,
+			exchange_rate_precision=8,
+			quantity_precision=6,
 		)
 		for doctype, is_return, amount_prefix, tax_prefix, sign_rule, tax_code, bookcode, symbol in (
 			("Purchase Invoice", False, "-", "", "Standard Input Tax", "2", "2", "ER"),
@@ -193,17 +217,22 @@ class TestBMDTransform(unittest.TestCase):
 			with self.subTest(doctype=doctype, is_return=is_return):
 				original = invoice(doctype, is_return=is_return, currency="CHF")
 				item = replace(
-					original.items[0], base_net_amount=Decimal("123.4567891"),
+					original.items[0],
+					base_net_amount=Decimal("123.4567891"),
 					taxes=(replace(original.items[0].taxes[0], amount=Decimal("24.69135782")),),
 				)
 				normalized = replace(
-					original, items=(item,), conversion_rate=Decimal("1.234567891"),
-					base_net_total=Decimal("123.4567891"), base_grand_total=Decimal("148.14814692"),
+					original,
+					items=(item,),
+					conversion_rate=Decimal("1.234567891"),
+					base_net_total=Decimal("123.4567891"),
+					base_grand_total=Decimal("148.14814692"),
 				)
 				resolver = Resolver(self.mapping(sign_rule, bmd_tax_code=tax_code))
 				resolver.dimensions = Mock(return_value={"kost": "0010"})
 				lines = build_booking_lines(
-					normalized, settings(include_exchange_rate=1, include_booking_date=1, use_kore_allocation_rows=1),
+					normalized,
+					settings(include_exchange_rate=1, include_booking_date=1, use_kore_allocation_rows=1),
 					resolver,
 				)
 				rows = serialize_booking_lines(lines, ["one.pdf", "two.pdf"])
@@ -228,7 +257,15 @@ class TestBMDTransform(unittest.TestCase):
 				for row in parsed:
 					self.assertNotIn(None, row)
 					self.assertEqual(row["komenge"], "")
-					for column in ("betrag", "steuer", "fwbetrag", "fwsteuer", "prozent", "fwkurs", "kobetrag"):
+					for column in (
+						"betrag",
+						"steuer",
+						"fwbetrag",
+						"fwsteuer",
+						"prozent",
+						"fwkurs",
+						"kobetrag",
+					):
 						if row[column]:
 							self.assertNotIn(".", row[column])
 				for row in parsed[1:]:
@@ -240,7 +277,9 @@ class TestBMDTransform(unittest.TestCase):
 			with self.subTest(is_return=is_return):
 				original = invoice("Purchase Invoice", is_return=is_return)
 				stock = replace(
-					original.items[0], account="3310 - C", bmd_source_account="5000 - C",
+					original.items[0],
+					account="3310 - C",
+					bmd_source_account="5000 - C",
 					bmd_source_account_origin="Item Default",
 				)
 				resolver = Resolver(self.mapping("Standard Input Tax", bmd_tax_code="2"))
@@ -256,26 +295,44 @@ class TestBMDTransform(unittest.TestCase):
 	def test_mixed_stock_and_service_invoice_uses_distinct_confirmed_sources(self):
 		original = invoice("Purchase Invoice")
 		stock = replace(
-			original.items[0], account="3310 - C", bmd_source_account="5000 - C",
-			bmd_source_account_origin="Item Default", net_amount=Decimal("60"),
-			base_net_amount=Decimal("60"), taxes=(replace(original.items[0].taxes[0], amount=Decimal("12")),),
+			original.items[0],
+			account="3310 - C",
+			bmd_source_account="5000 - C",
+			bmd_source_account_origin="Item Default",
+			net_amount=Decimal("60"),
+			base_net_amount=Decimal("60"),
+			taxes=(replace(original.items[0].taxes[0], amount=Decimal("12")),),
 		)
 		service = replace(
-			original.items[0], row_name="SERVICE", account="External services - C", net_amount=Decimal("40"),
-			base_net_amount=Decimal("40"), taxes=(replace(original.items[0].taxes[0], amount=Decimal("8")),),
+			original.items[0],
+			row_name="SERVICE",
+			account="External services - C",
+			net_amount=Decimal("40"),
+			base_net_amount=Decimal("40"),
+			taxes=(replace(original.items[0].taxes[0], amount=Decimal("8")),),
 		)
 		resolver = Resolver(self.mapping("Standard Input Tax", bmd_tax_code="2"))
-		resolver.account = Mock(side_effect=lambda account, **kwargs: {"5000 - C": "5000", "External services - C": "5700"}[account])
+		resolver.account = Mock(
+			side_effect=lambda account, **kwargs: {"5000 - C": "5000", "External services - C": "5700"}[
+				account
+			]
+		)
 		lines = build_booking_lines(replace(original, items=(stock, service)), settings(), resolver)
-		self.assertEqual({line.values["gkonto"]: line.values["betrag"] for line in lines}, {
-			"5000": Decimal("-72.00"), "5700": Decimal("-48.00"),
-		})
+		self.assertEqual(
+			{line.values["gkonto"]: line.values["betrag"] for line in lines},
+			{
+				"5000": Decimal("-72.00"),
+				"5700": Decimal("-48.00"),
+			},
+		)
 		self.assertEqual(sum(line.values["steuer"] for line in lines), Decimal("20.00"))
 
 	def test_stock_setup_error_blocks_direct_transform_before_account_mapping(self):
 		original = invoice("Purchase Invoice")
 		stock = replace(
-			original.items[0], account="3310 - C", bmd_source_account_origin="Item Default",
+			original.items[0],
+			account="3310 - C",
+			bmd_source_account_origin="Item Default",
 			bmd_source_account_error="Set and save the company expense account.",
 			bmd_source_account_error_code="STOCK_ITEM_ACCOUNT_REQUIRED",
 		)
@@ -288,9 +345,7 @@ class TestBMDTransform(unittest.TestCase):
 		resolver.account.assert_not_called()
 
 	def test_kore_and_document_order(self):
-		lines = build_booking_lines(
-			invoice(), settings(use_kore_allocation_rows=1), Resolver(self.mapping())
-		)
+		lines = build_booking_lines(invoice(), settings(use_kore_allocation_rows=1), Resolver(self.mapping()))
 		rows = serialize_booking_lines(lines, ["one.pdf", "two.pdf"])
 		self.assertEqual([row["satzart"] for row in rows], [0, 5, 5, 1])
 		self.assertEqual(rows[-1]["kobetrag"], Decimal("100.00"))

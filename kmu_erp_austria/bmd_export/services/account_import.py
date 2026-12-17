@@ -11,7 +11,6 @@ from openpyxl import load_workbook
 
 from kmu_erp_austria.bmd_export.services.validation import validate_account_number
 
-
 NUMBER_HEADERS = {"kto-nr", "konto", "kontonummer", "account number", "account_number"}
 NAME_HEADERS = {"bezeichnung", "kontobezeichnung", "account name", "account_name"}
 

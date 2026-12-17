@@ -42,11 +42,7 @@ class AccountSuggestionRule(Document):
 			if not limit.is_finite() or limit < 0:
 				frappe.throw(_("{0} must be a non-negative number.").format(label))
 			limits[fieldname] = limit
-		if (
-			"min_value" in limits
-			and "max_value" in limits
-			and limits["min_value"] > limits["max_value"]
-		):
+		if "min_value" in limits and "max_value" in limits and limits["min_value"] > limits["max_value"]:
 			frappe.throw(_("Minimum Unit Value must not exceed Maximum Unit Value."))
 
 	def _validate_expense_account(self):
@@ -54,7 +50,10 @@ class AccountSuggestionRule(Document):
 			return
 		validate_link_company("Account", self.account, self.company, _("Expense Account"))
 		account = frappe.get_cached_value(
-			"Account", self.account, ["company", "disabled", "is_group", "report_type", "root_type", "account_type"], as_dict=True
+			"Account",
+			self.account,
+			["company", "disabled", "is_group", "report_type", "root_type", "account_type"],
+			as_dict=True,
 		)
 		if not account:
 			frappe.throw(_("Expense Account does not exist."))

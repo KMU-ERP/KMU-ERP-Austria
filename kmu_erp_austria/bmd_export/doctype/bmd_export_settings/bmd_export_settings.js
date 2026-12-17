@@ -5,7 +5,11 @@ frappe.ui.form.on("BMD Export Settings", {
 			frappe.set_route("Form", "BMD Module Settings")
 		);
 		frm.fields_dict.account_suggestion_ai_notice?.$wrapper.html(
-			`<p>${frappe.utils.escape_html(__("When enabled, the configured service receives the item description, relevant answers and a selection of permitted account names. Invoice attachments, supplier details and banking data are not sent. AI suggestions require your confirmation."))}</p>`
+			`<p>${frappe.utils.escape_html(
+				__(
+					"When enabled, the configured service receives the item description, relevant answers and a selection of permitted account names. Invoice attachments, supplier details and banking data are not sent. AI suggestions require your confirmation."
+				)
+			)}</p>`
 		);
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Account Suggestion Rules"), () =>

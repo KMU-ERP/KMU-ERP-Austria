@@ -31,7 +31,11 @@ class TestBMDValidationOverview(unittest.TestCase):
 			patch.object(exporter, "collect_mapping_errors", return_value=[mapping_issue]),
 			patch.object(exporter, "MappingResolver"),
 			patch.object(exporter, "build_booking_lines") as build,
-			patch.object(exporter, "reconcile_gl", side_effect=TransformError("GL_RECONCILIATION_FAILED", "Ledger mismatch.")) as ledger,
+			patch.object(
+				exporter,
+				"reconcile_gl",
+				side_effect=TransformError("GL_RECONCILIATION_FAILED", "Ledger mismatch."),
+			) as ledger,
 			patch.object(exporter, "collect_attachments", side_effect=unreadable_attachment) as attachments,
 			patch.object(exporter, "mapping_snapshot") as snapshot,
 		):
@@ -52,15 +56,22 @@ class TestBMDValidationOverview(unittest.TestCase):
 		invoice = SimpleNamespace(company="Test Company", posting_date=date(2026, 9, 1))
 		with (
 			patch.object(exporter, "load_invoice", return_value=invoice),
-			patch.object(exporter, "collect_mapping_errors", return_value=[{"code": "MISSING_MAPPING", "message": "Missing supplier.", "context": {}}]),
+			patch.object(
+				exporter,
+				"collect_mapping_errors",
+				return_value=[{"code": "MISSING_MAPPING", "message": "Missing supplier.", "context": {}}],
+			),
 			patch.object(exporter, "MappingResolver"),
 			patch.object(exporter, "reconcile_gl"),
 			patch.object(exporter, "collect_attachments", side_effect=frappe.PermissionError),
 		):
 			with self.assertRaises(frappe.PermissionError):
 				exporter.export_invoice(
-					"Purchase Invoice", "INV-1", SimpleNamespace(company=invoice.company),
-					SimpleNamespace(encoding="utf-8-sig", delimiter=";"), set(),
+					"Purchase Invoice",
+					"INV-1",
+					SimpleNamespace(company=invoice.company),
+					SimpleNamespace(encoding="utf-8-sig", delimiter=";"),
+					set(),
 				)
 
 	def test_report_preserves_every_issue_and_invoice_link(self):
@@ -80,10 +91,14 @@ class TestBMDValidationOverview(unittest.TestCase):
 			patch.object(report, "select_invoices", return_value=[("Purchase Invoice", "INV-1")]) as select,
 			patch.object(report, "export_invoice", side_effect=InvoiceValidationErrors(issues)),
 		):
-			columns, rows, message = report.execute({
-				"company": "Test Company", "from_date": "2026-09-01", "to_date": "2026-09-30",
-				"voucher_type": "Purchase Invoice",
-			})
+			columns, rows, message = report.execute(
+				{
+					"company": "Test Company",
+					"from_date": "2026-09-01",
+					"to_date": "2026-09-30",
+					"voucher_type": "Purchase Invoice",
+				}
+			)
 			self.assertEqual(len(rows), 2)
 			self.assertTrue(all(row["voucher_name"] == "INV-1" for row in rows))
 			self.assertEqual([row["error_code"] for row in rows], [issue["code"] for issue in issues])

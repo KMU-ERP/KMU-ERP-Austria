@@ -10,7 +10,6 @@ from openpyxl import Workbook
 
 from kmu_erp_austria.bmd_export.services import account_import
 
-
 LONG_ACCOUNT_NAME = (
 	"Einzelwertberichtigungen zu Forderungen aus Lieferforderungen und Leistungen gegenüber "
 	"Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
@@ -38,9 +37,9 @@ class TestBMDAccountImport(unittest.TestCase):
 				break
 
 	def test_csv_import_preserves_account_name_longer_than_140_characters(self):
-		content = (
-			f"Kto-Nr;Kontobezeichnung\r\n{self.account_number};{LONG_ACCOUNT_NAME}\r\n"
-		).encode("utf-8-sig")
+		content = (f"Kto-Nr;Kontobezeichnung\r\n{self.account_number};{LONG_ACCOUNT_NAME}\r\n").encode(
+			"utf-8-sig"
+		)
 		self.assert_import_preserves_name("kontenplan.csv", content)
 
 	def test_xlsx_import_preserves_account_name_longer_than_140_characters(self):
@@ -69,9 +68,7 @@ class TestBMDAccountImport(unittest.TestCase):
 			account = frappe.get_doc("BMD Account", name)
 			self.assertEqual(account.account_number, self.account_number)
 			self.assertEqual(account.account_name, LONG_ACCOUNT_NAME)
-			self.assertEqual(
-				frappe.db.get_value("BMD Account", name, "account_name"), LONG_ACCOUNT_NAME
-			)
+			self.assertEqual(frappe.db.get_value("BMD Account", name, "account_name"), LONG_ACCOUNT_NAME)
 
 			# Importing the same chart again must leave the existing full name intact.
 			result = account_import.import_accounts(self.company, file_url, source="BMD regression test")

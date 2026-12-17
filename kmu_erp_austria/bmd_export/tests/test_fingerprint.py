@@ -26,16 +26,12 @@ class TestBMDAccountFingerprint(unittest.TestCase):
 
 	def test_changed_item_default_invalidates_preview_without_invoice_changes(self):
 		changed = replace(self.item, bmd_source_account="5300 - Materials Consumption - C")
-		self.assertNotEqual(
-			self.fingerprint(), self.fingerprint(replace(self.invoice, items=(changed,)))
-		)
+		self.assertNotEqual(self.fingerprint(), self.fingerprint(replace(self.invoice, items=(changed,))))
 		self.assertEqual(changed.account, self.item.account)
 
 	def test_removing_item_default_invalidates_preview(self):
 		changed = replace(self.item, bmd_source_account=None, bmd_source_account_origin=None)
-		self.assertNotEqual(
-			self.fingerprint(), self.fingerprint(replace(self.invoice, items=(changed,)))
-		)
+		self.assertNotEqual(self.fingerprint(), self.fingerprint(replace(self.invoice, items=(changed,))))
 
 	def test_swapping_accounts_between_rows_invalidates_same_mapping_set(self):
 		other = replace(
@@ -82,7 +78,9 @@ class TestBMDAccountFingerprint(unittest.TestCase):
 		settings.as_dict.return_value = {"company": self.invoice.company}
 		profile = Mock()
 		profile.as_dict.return_value = {
-			"name": "BMD NTCS Standard", "delimiter": ";", "decimal_separator": ".",
+			"name": "BMD NTCS Standard",
+			"delimiter": ";",
+			"decimal_separator": ".",
 		}
 		previous_snapshot = settings_snapshot(settings, profile)
 		previous_fingerprint = make_fingerprint(self.invoice, previous_snapshot, self.mappings, [])
@@ -91,7 +89,8 @@ class TestBMDAccountFingerprint(unittest.TestCase):
 		current_snapshot = settings_snapshot(settings, profile)
 
 		self.assertNotEqual(
-			previous_fingerprint, make_fingerprint(self.invoice, current_snapshot, self.mappings, []),
+			previous_fingerprint,
+			make_fingerprint(self.invoice, current_snapshot, self.mappings, []),
 		)
 		self.assertEqual(previous_snapshot["profile"]["decimal_separator"], ".")
 

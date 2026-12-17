@@ -27,5 +27,8 @@ class BMDPartyMapping(Document):
 
 	def on_update(self):
 		previous = self.get_doc_before_save()
-		if not previous or any(self.get(field) != previous.get(field) for field in ("company", "party_type", "bmd_person_account")):
+		if not previous or any(
+			self.get(field) != previous.get(field)
+			for field in ("company", "party_type", "bmd_person_account")
+		):
 			update_counter(self.company, self.party_type, [self.bmd_person_account])

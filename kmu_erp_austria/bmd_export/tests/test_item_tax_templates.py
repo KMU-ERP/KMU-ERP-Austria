@@ -479,7 +479,7 @@ class TestNativeMixedTaxCalculation(unittest.TestCase):
 			conversion_rate=1,
 			apply_discount_on="",
 			meta=SimpleNamespace(get_field=lambda field: None),
-			flags=SimpleNamespace(ignore_validate=False),
+			flags=frappe._dict(ignore_validate=False, is_consolidated=False),
 		)
 		calculator = object.__new__(taxes_and_totals.calculate_taxes_and_totals)
 		calculator.doc = doc

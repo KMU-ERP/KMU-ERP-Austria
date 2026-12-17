@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 DEFAULT_COLUMNS = (
 	"satzart",
 	"konto",
@@ -94,8 +93,6 @@ FIELD_REGISTRY = {
 	"text": BMDField("text", 255),
 }
 
-DEFAULT_DOCUMENT_FILENAME_TEMPLATE = (
-	"{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}"
-)
+DEFAULT_DOCUMENT_FILENAME_TEMPLATE = "{{ voucher_type_code }}-{{ voucher_name }}_{{ attachment_no }}"
 SUPPORTED_ENCODINGS = {"utf-8-sig", "cp1252"}
 SUPPORTED_DELIMITERS = {";", ",", "\t"}

@@ -3,7 +3,6 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
-
 EXPORT_ROLES = {"BMD Export User", "BMD Export Manager"}
 MANAGER_ROLES = {"BMD Export Manager", "System Manager"}
 

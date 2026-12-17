@@ -10,13 +10,19 @@ import frappe
 from kmu_erp_austria.setup import simplified_tax_migration as migration
 
 
+class DocumentMeta:
+	def get_custom_fields(self):
+		return []
+
+	def has_field(self, field):
+		return field == "disabled"
+
+
 class Document(frappe._dict):
 	def __init__(self, **values):
 		super().__init__(**values)
 		self.flags = frappe._dict()
-		self.setdefault(
-			"meta", SimpleNamespace(get_custom_fields=lambda: [], has_field=lambda field: field == "disabled")
-		)
+		self.setdefault("meta", DocumentMeta())
 		self.save = Mock()
 
 	def set(self, field, value):
