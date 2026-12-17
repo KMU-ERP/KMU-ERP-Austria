@@ -225,6 +225,14 @@ class TestBMDDocumentTemplates(unittest.TestCase):
 		)
 		get_pdf.assert_not_called()
 
+	def test_print_html_cannot_provide_pdfkit_options(self):
+		html = '<html><head><meta charset="utf-8"><meta name="Pdfkit-page-size" content="A5"></head><body>Rechnung</body></html>'
+		with patch.object(documents, "get_url", return_value="https://erp.example"):
+			result = documents._inline_private_print_images(html)
+		self.assertNotIn("pdfkit-", result.lower())
+		self.assertIn('charset="utf-8"', result)
+		self.assertIn("Rechnung", result)
+
 	def test_external_private_image_is_not_replaced_by_a_local_file(self):
 		html = '<img src="https://other.example/private/files/logo.png"><img src="data:image/png;base64,AA=="><img>'
 		with (

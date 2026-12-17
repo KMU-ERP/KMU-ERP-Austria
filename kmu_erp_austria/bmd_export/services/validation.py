@@ -1,10 +1,36 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import frappe
 from frappe import _
 from frappe.utils import getdate
+
+
+def _unique_keys(pairs):
+	data = dict(pairs)
+	if len(data) != len(pairs):
+		raise ValueError
+	return data
+
+
+def _invalid_constant(_value):
+	raise ValueError
+
+
+def json_object(value: str | dict | None, label: str) -> dict:
+	"""Decode nested API parameters without passing user strings to orjson."""
+	if isinstance(value, str):
+		try:
+			value = json.loads(value, object_pairs_hook=_unique_keys, parse_constant=_invalid_constant)
+		except (ValueError, RecursionError):
+			frappe.throw(_("{0} must be a JSON object.").format(label))
+	if value is None:
+		return {}
+	if not isinstance(value, dict):
+		frappe.throw(_("{0} must be a JSON object.").format(label))
+	return dict(value)
 
 
 def validate_date_range(valid_from: date | None, valid_to: date | None) -> None:

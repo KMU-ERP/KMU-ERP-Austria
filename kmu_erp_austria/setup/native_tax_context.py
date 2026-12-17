@@ -20,6 +20,7 @@ from erpnext.accounts.doctype.tax_rule.tax_rule import (
 from frappe.utils import cint
 
 from kmu_erp_austria.setup.country_tax_rules import setup_enabled
+from kmu_erp_austria.setup.vat_territory import EU_COUNTRIES, vat_territory
 
 ADDRESS_FIELDS = tuple(
 	f"{prefix}_{field}"
@@ -90,9 +91,28 @@ def set_taxes(
 	args.update({field: details.get(field) or "" for field in ADDRESS_FIELDS})
 	# The confirmed business-goods profile permits a billing destination when
 	# no delivery address is maintained. OSS always requires actual delivery.
-	if is_sales and args["customer_group"] == "Geschäftskunden – Waren" and not args["shipping_country"]:
+	if (
+		is_sales
+		and args["customer_group"] == "Geschäftskunden – Waren"
+		and not args["shipping_country"]
+		and args["billing_country"] in EU_COUNTRIES
+	):
 		for field in ("city", "county", "state", "zipcode", "country"):
 			args[f"shipping_{field}"] = args[f"billing_{field}"]
+	# Native country filters cannot express exceptional VAT territories. Do
+	# not suggest UK exports to Belfast or EU treatment for the Canary Islands.
+	goods = (
+		args["customer_group"] == "Geschäftskunden – Waren" or args["supplier_group"] == "Lieferanten – Waren"
+	)
+	for prefix in ("billing", "shipping"):
+		country = args[f"{prefix}_country"]
+		if country not in ("Spain", "United Kingdom"):
+			continue
+		territory = vat_territory(country, args[f"{prefix}_zipcode"], goods=goods)
+		if (country == "Spain" and territory != "EU") or (
+			country == "United Kingdom" and territory != "Third Country"
+		):
+			args[f"{prefix}_country"] = ""
 	if use_for_shopping_cart:
 		args["use_for_shopping_cart"] = cint(use_for_shopping_cart)
 	return get_tax_template(posting_date, args)

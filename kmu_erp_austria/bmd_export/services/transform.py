@@ -13,37 +13,9 @@ from kmu_erp_austria.bmd_export.services.models import (
 	NormalizedItem,
 	NormalizedTax,
 )
+from kmu_erp_austria.setup.vat_territory import vat_territory
 
 CENT = Decimal("0.01")
-EU_COUNTRIES = {
-	"Austria",
-	"Belgium",
-	"Bulgaria",
-	"Croatia",
-	"Cyprus",
-	"Czech Republic",
-	"Denmark",
-	"Estonia",
-	"Finland",
-	"France",
-	"Germany",
-	"Greece",
-	"Hungary",
-	"Ireland",
-	"Italy",
-	"Latvia",
-	"Lithuania",
-	"Luxembourg",
-	"Malta",
-	"Netherlands",
-	"Poland",
-	"Portugal",
-	"Romania",
-	"Slovakia",
-	"Slovenia",
-	"Spain",
-	"Sweden",
-}
 
 
 class TransformError(ValueError):
@@ -89,7 +61,7 @@ def country_group(country: str | None, company_country: str | None = "Austria") 
 		return None
 	if company_country and country == company_country:
 		return "Domestic"
-	return "EU" if country in EU_COUNTRIES else "Third Country"
+	return vat_territory(country, goods=False)
 
 
 def _tax_amount(mapping, tax: NormalizedTax, net: Decimal) -> Decimal:
@@ -149,6 +121,55 @@ def _group_key(group: _Group) -> tuple:
 	)
 
 
+def tax_country_group(invoice: NormalizedInvoice) -> str | None:
+	# A confirmed special territory (e.g. the Canary Islands) can still have
+	# an EU member state as its address country.
+	return "Third Country" if invoice.third_country else country_group(invoice.country)
+
+
+def resolve_tax_mapping(invoice, tax, resolver):
+	mapping = resolver.tax(
+		transaction_type=invoice.transaction_type,
+		rate=abs(tax.rate),
+		tax_category=invoice.tax_category,
+		country=invoice.country,
+		erp_tax_account=tax.account,
+		country_group=tax_country_group(invoice),
+	)
+	if invoice.third_country:
+		if (
+			not tax.account
+			or mapping.erp_tax_account != tax.account
+			or not (mapping.country or mapping.country_group)
+		):
+			raise TransformError(
+				"MISSING_MAPPING",
+				_(
+					"Select a third-country tax mapping with the ERPNext tax account and country or country group."
+				),
+				{"erp_tax_account": tax.account, "country": invoice.country},
+			)
+		# ERPNext deducts the output VAT from the supplier balance. Its sign
+		# reverses on a credit note, but the posting side stays the same.
+		output_side = tax.add_deduct_tax == "Deduct"
+		if tax.rate and (
+			tax.add_deduct_tax not in ("Add", "Deduct")
+			or mapping.tax_included_in_gross
+			or not mapping.input_tax_deductible
+			or bool(mapping.export_tax) != output_side
+			or mapping.sign_rule != ("Output-side Tax" if output_side else "Standard Input Tax")
+			or mapping.amount_source != "ERP Item Tax Detail"
+		):
+			raise TransformError(
+				"INVALID_TAX_MAPPING",
+				_(
+					"Check full input VAT deduction and the output-side reverse charge component. Neither tax changes the invoice amount."
+				),
+				{"erp_tax_account": tax.account, "country": invoice.country},
+			)
+	return mapping
+
+
 def _mapped_tax_components(invoice: NormalizedInvoice, item: NormalizedItem, resolver):
 	taxes = item.taxes or (
 		NormalizedTax(
@@ -157,14 +178,7 @@ def _mapped_tax_components(invoice: NormalizedInvoice, item: NormalizedItem, res
 	)
 	components = []
 	for tax in taxes:
-		mapping = resolver.tax(
-			transaction_type=invoice.transaction_type,
-			rate=abs(tax.rate),
-			tax_category=invoice.tax_category,
-			country=invoice.country,
-			erp_tax_account=tax.account,
-			country_group=country_group(invoice.country),
-		)
+		mapping = resolve_tax_mapping(invoice, tax, resolver)
 		components.append((tax, mapping, _tax_amount(mapping, tax, item.base_net_amount)))
 	exported = [component for component in components if component[1].export_tax]
 	if len(exported) != 1:

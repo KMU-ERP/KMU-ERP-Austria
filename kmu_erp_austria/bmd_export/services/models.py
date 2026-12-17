@@ -15,6 +15,7 @@ class NormalizedTax:
 	rate: Decimal
 	amount: Decimal
 	taxable_amount: Decimal
+	add_deduct_tax: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,7 @@ class NormalizedInvoice:
 	remarks: str
 	items: tuple[NormalizedItem, ...]
 	custom_kmu_voucher: str | None = None
+	third_country: bool = False
 
 	@property
 	def transaction_type(self) -> str:

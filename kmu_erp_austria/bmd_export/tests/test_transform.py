@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from kmu_erp_austria.bmd_export.services.constants import DEFAULT_COLUMNS
 from kmu_erp_austria.bmd_export.services.csv_renderer import render_csv
@@ -110,6 +110,71 @@ class TestBMDTransform(unittest.TestCase):
 			oss_uid="",
 		)
 		return SimpleNamespace(**{**defaults, **values})
+
+	def test_third_country_zero_mapping_must_distinguish_account_and_territory(self):
+		original = invoice(grand="100")
+		item = original.items[0]
+		tax = replace(item.taxes[0], account="3522 - C", rate=Decimal(0), amount=Decimal(0))
+		doc = replace(original, country="Spain", third_country=True, items=(replace(item, taxes=(tax,)),))
+		mapping = self.mapping(
+			"Zero",
+			included=0,
+			erp_tax_account="",
+			country="",
+			country_group="Third Country",
+			bmd_tax_code="5",
+		)
+		resolver = Resolver(mapping)
+		resolver.tax = Mock(return_value=mapping)
+		with self.assertRaisesRegex(TransformError, "third-country tax mapping"):
+			build_booking_lines(doc, settings(), resolver)
+		mapping.erp_tax_account = tax.account
+		line = build_booking_lines(doc, settings(), resolver)[0]
+		self.assertEqual(resolver.tax.call_args.kwargs["country_group"], "Third Country")
+		self.assertEqual((line.values["steuercode"], line.gross_amount, line.tax_amount), ("5", 100, 0))
+
+	def test_third_country_reverse_charge_exports_one_output_component_only(self):
+		original = invoice("Purchase Invoice", grand="100")
+		item = original.items[0]
+		debit = replace(item.taxes[0], account="2502 - C", add_deduct_tax="Add")
+		credit = replace(item.taxes[0], account="3502 - C", amount=Decimal("-20"), add_deduct_tax="Deduct")
+		doc = replace(
+			original, country="Switzerland", third_country=True, items=(replace(item, taxes=(debit, credit)),)
+		)
+		pair = {
+			debit.account: self.mapping(
+				"Standard Input Tax",
+				included=0,
+				erp_tax_account=debit.account,
+				country="Switzerland",
+				input_tax_deductible=1,
+				export_tax=0,
+			),
+			credit.account: self.mapping(
+				"Output-side Tax",
+				included=0,
+				erp_tax_account=credit.account,
+				country="Switzerland",
+				input_tax_deductible=1,
+				bmd_tax_code="19",
+			),
+		}
+		resolver = Resolver(None)
+		resolver.tax = Mock(side_effect=lambda **criteria: pair[criteria["erp_tax_account"]])
+		line = build_booking_lines(doc, settings(), resolver)[0]
+		self.assertEqual((line.values["steuercode"], line.gross_amount, line.tax_amount), ("19", -100, -20))
+		for account, field, value in (
+			(credit.account, "tax_included_in_gross", 1),
+			(credit.account, "amount_source", "Net Amount x Rate"),
+			(debit.account, "input_tax_deductible", 0),
+			(debit.account, "export_tax", 1),
+		):
+			with (
+				self.subTest(field=field),
+				patch.object(pair[account], field, value),
+				self.assertRaisesRegex(TransformError, "full input VAT"),
+			):
+				build_booking_lines(doc, settings(), resolver)
 
 	def test_official_ar_and_gu_signs(self):
 		for is_return, amount, tax, symbol in (

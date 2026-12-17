@@ -217,6 +217,7 @@ doc_events = {
 		"before_save": "kmu_erp_austria.bmd_export.desktop.enforce_bmd_desktop_layout_visibility"
 	},
 	"Company": {
+		"validate": "kmu_erp_austria.setup.party_group_tax_rules.validate_third_country_rules",
 		"before_save": "kmu_erp_austria.setup.letter_head.before_company_save",
 		"on_update": [
 			"kmu_erp_austria.setup.tax_setup.on_company_update",

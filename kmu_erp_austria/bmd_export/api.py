@@ -31,6 +31,7 @@ from kmu_erp_austria.bmd_export.services.party_import import (
 from kmu_erp_austria.bmd_export.services.party_import import (
 	preview_party_accounts,
 )
+from kmu_erp_austria.bmd_export.services.validation import json_object
 
 
 @frappe.whitelist()
@@ -118,7 +119,7 @@ def preview_document_filename(
 	voucher_name = "ACC-PINV-2026-0042" if is_purchase else "AR-2026-0042"
 	bill_no = "2026-0042" if is_purchase else ""
 	extension = safe_extension(original_filename)
-	context = frappe.parse_json(context_json) if context_json else {}
+	context = json_object(context_json or None, _("Context"))
 	context = {
 		"company": "Muster GmbH",
 		"voucher_type": voucher_type,

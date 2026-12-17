@@ -53,6 +53,14 @@ class TestBMDArtifactRetention(unittest.TestCase):
 		self.assertEqual(len(json.loads(values["retention_log"])[0]["artifacts"]), 2)
 		self.db.commit.assert_not_called()
 
+	def test_corrupt_audit_log_is_rejected_before_removing_any_file(self):
+		for invalid in ("{", "{}"):
+			self.batch.retention_log = invalid
+			with self.subTest(log=invalid), self.assertRaises(ValueError):
+				retention.cleanup_expired_artifacts()
+		self.delete.assert_not_called()
+		self.db.set_value.assert_not_called()
+
 	def test_audit_update_failure_is_propagated_without_partial_commit(self):
 		self.db.set_value.side_effect = RuntimeError("audit update failed")
 

@@ -13,15 +13,20 @@ import json
 import frappe
 from frappe.utils import cint
 
-from kmu_erp_austria.bmd_export.services.transform import EU_COUNTRIES
-from kmu_erp_austria.setup.country_tax_rules import RULE_MARKER
+from kmu_erp_austria.setup.country_tax_rules import RULE_MARKER, THIRD_COUNTRY_SIGNATURE
 from kmu_erp_austria.setup.tax_templates import (
+	EXPORT_GOODS,
+	EXPORT_SERVICES,
+	IMPORT_GOODS,
+	IMPORT_SERVICES,
 	TAX_RULE_FILTER_FIELDS,
+	THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS,
 	_document_template_matches,
 	_tax_rule_name,
 	document_template_title,
 	is_austrian_company,
 )
+from kmu_erp_austria.setup.vat_territory import EU_COUNTRIES, EU_VAT_COUNTRIES
 
 GROUPS_KEY = "kmu_native_tax_groups_v1"
 RULES_KEY = "kmu_native_group_tax_rules_v1"
@@ -36,6 +41,12 @@ SUPPLIER_GROUPS = (
 	"Lieferanten – Waren",
 	"Lieferanten – Dienstleistungen",
 	"Lieferanten – Sonderfälle",
+)
+THIRD_COUNTRY_CASES = (
+	("export_goods", "Sales", "Geschäftskunden – Waren", EXPORT_GOODS),
+	("export_services", "Sales", "Geschäftskunden – Dienstleistungen", EXPORT_SERVICES),
+	("import_goods", "Purchase", "Lieferanten – Waren", IMPORT_GOODS),
+	("import_services", "Purchase", "Lieferanten – Dienstleistungen", IMPORT_SERVICES),
 )
 SNAPSHOT_FIELDS = (
 	"company",
@@ -66,7 +77,22 @@ def ensure_party_group_tax_rules(company):
 	registry_key = f"{RULES_KEY}:{company}"
 	registry = _read_registry(registry_key)
 	original = dict(registry)
-	existing = frappe.get_all("Tax Rule", fields=["name", *SNAPSHOT_FIELDS])
+	existing = frappe.get_all("Tax Rule", fields=["name", *SNAPSHOT_FIELDS, THIRD_COUNTRY_SIGNATURE])
+	# Store the original fingerprint on each optional rule. Adding many countries
+	# must not overflow the 64 KiB DefaultValue registry used by existing rules.
+	expected_signatures = {
+		v[THIRD_COUNTRY_SIGNATURE] for v, _label in expected if THIRD_COUNTRY_SIGNATURE in v
+	}
+	for row in list(existing):
+		signature = row.get(THIRD_COUNTRY_SIGNATURE)
+		if row.company != company or not signature or signature in expected_signatures:
+			continue
+		if not row.get(RULE_MARKER) or _signature(row) != signature or _has_extra_custom_values(row.name):
+			report["preserved"].append(row.name)
+			continue
+		frappe.delete_doc("Tax Rule", row.name, ignore_permissions=True)
+		existing.remove(row)
+		report["removed"].append(row.name)
 	for name, entry in list(registry.items()):
 		is_retired_oss = entry.get("oss") and not cint(
 			frappe.get_cached_value("Company", company, "kmu_oss_enabled")
@@ -90,14 +116,13 @@ def ensure_party_group_tax_rules(company):
 		doc = frappe.get_doc({"doctype": "Tax Rule", **values})
 		doc.insert(ignore_permissions=True, set_name=_tax_rule_name(company, label))
 		snapshot = _snapshot(doc)
-		# DefaultValue is a Small Text field. Store digests rather than more
-		# than 100 full snapshots, keeping the native registry below 64 KiB.
-		registry[doc.name] = {
-			"signature": _signature(doc),
-			"oss": doc.tax_type == "Sales"
-			and doc.customer_group == "Privatkunden – Warenversand"
-			and doc.shipping_country == "Germany",
-		}
+		if THIRD_COUNTRY_SIGNATURE not in values:
+			registry[doc.name] = {
+				"signature": _signature(doc),
+				"oss": doc.tax_type == "Sales"
+				and doc.customer_group == "Privatkunden – Warenversand"
+				and doc.shipping_country == "Germany",
+			}
 		existing.append(frappe._dict(name=doc.name, **snapshot))
 		report["rules"].append(doc.name)
 	if registry != original:
@@ -141,7 +166,51 @@ def _ensure_groups(report):
 	return available
 
 
+def validate_third_country_rules(doc, method=None):
+	seen = set()
+	for row in doc.get("kmu_third_country_rules") or []:
+		if doc.country not in ("Austria", "Österreich") or not row.country or row.country in EU_VAT_COUNTRIES:
+			frappe.throw(
+				frappe._(
+					"Third-country rules require an Austrian company and a country outside the EU VAT area."
+				)
+			)
+		if row.country in seen:
+			frappe.throw(frappe._("Select each third country only once."))
+		if row.country == "Northern Ireland" and (row.export_goods or row.import_goods):
+			frappe.throw(frappe._("Northern Ireland follows EU VAT rules for goods."))
+		seen.add(row.country)
+
+
+def _third_country_rules(company, groups):
+	rows = frappe.get_all(
+		"KMU Third Country Rule",
+		filters={"parenttype": "Company", "parentfield": "kmu_third_country_rules", "parent": company},
+		fields=["country", *(case[0] for case in THIRD_COUNTRY_CASES)],
+	)
+	for flag, tax_type, group, title in THIRD_COUNTRY_CASES:
+		doctype = "Customer Group" if tax_type == "Sales" else "Supplier Group"
+		countries = {row.country for row in rows if row.country and cint(row.get(flag))} - EU_VAT_COUNTRIES
+		if title in (EXPORT_GOODS, IMPORT_GOODS):
+			countries.discard("Northern Ireland")
+		if not countries or group not in groups[doctype]:
+			continue
+		template = safe_group_template(company, tax_type, title)
+		if not template:
+			continue
+		for country in sorted(countries):
+			values = _rule_values(company, tax_type, group, template)
+			values[THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS[title]] = country
+			if title == IMPORT_GOODS:
+				# An EU billing address and a third-country dispatch can both
+				# match group defaults. Prefer dispatch, below explicit rules.
+				values["priority"] = -9
+			values[THIRD_COUNTRY_SIGNATURE] = _signature(values)
+			yield values, f"{title} – {frappe._(country, lang='de')}"
+
+
 def _expected_rules(company, groups):
+	yield from _third_country_rules(company, groups)
 	for tax_type, group, title, label in (
 		("Sales", "Geschäftskunden – Waren", "EU – Waren", "EU – Warenlieferung"),
 		("Sales", "Geschäftskunden – Dienstleistungen", "EU – Dienstleistungen", "EU – Dienstleistung"),
@@ -240,7 +309,9 @@ def _same_context(existing, expected):
 def _has_extra_custom_values(name):
 	doc = frappe.get_doc("Tax Rule", name)
 	return any(
-		doc.get(field.fieldname) for field in doc.meta.get_custom_fields() if field.fieldname != RULE_MARKER
+		doc.get(field.fieldname)
+		for field in doc.meta.get_custom_fields()
+		if field.fieldname not in (RULE_MARKER, THIRD_COUNTRY_SIGNATURE)
 	)
 
 

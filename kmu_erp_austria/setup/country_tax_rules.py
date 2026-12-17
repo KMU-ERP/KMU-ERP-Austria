@@ -12,26 +12,19 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint
 
-from kmu_erp_austria.bmd_export.services.transform import EU_COUNTRIES
 from kmu_erp_austria.setup.tax_templates import (
 	DOCUMENT_TEMPLATE_TITLE_ALIASES,
-	EXPORT_GOODS,
-	IMPORT_GOODS,
 	THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS,
 )
+from kmu_erp_austria.setup.third_country import confirmation_fields, validate_third_country
+from kmu_erp_austria.setup.vat_territory import EU_COUNTRIES, vat_territory
 
 RETIRED_PARTY_TAX_FIELD = "kmu_eu_tax_treatment"
 RULE_MARKER = "kmu_country_tax_rule"
+THIRD_COUNTRY_SIGNATURE = "kmu_third_country_rule_signature"
 SETUP_KEY = "kmu_erp_austria_simplified_tax_setup"
 SALES_DOCTYPES = ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")
 PURCHASE_DOCTYPES = ("Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice")
-EU_VAT_COUNTRIES = EU_COUNTRIES | {"Monaco", "Akrotiri and Dhekelia"}
-
-
-def is_northern_ireland(country, postcode):
-	return country == "Northern Ireland" or (
-		country == "United Kingdom" and (postcode or "").strip().upper().startswith("BT")
-	)
 
 
 def ensure_tax_selection_fields():
@@ -44,7 +37,17 @@ def ensure_tax_selection_fields():
 				"insert_after": "tax_id",
 				"default": "0",
 				"description": "Enable only after the company's OSS treatment has been confirmed. This allows the Germany sales template to be selected on applicable transactions.",
-			}
+			},
+			{
+				"fieldname": "kmu_third_country_rules",
+				"fieldtype": "Table",
+				"label": "Third-country tax rules",
+				"options": "KMU Third Country Rule",
+				"insert_after": "kmu_oss_enabled",
+				"depends_on": "eval:doc.country === 'Austria' || doc.country === 'Österreich'",
+				"no_copy": 1,
+				"description": "Select only confirmed recurring cases. Rules use the standard business customer and supplier groups. Each document still requires confirmation.",
+			},
 		],
 		"Tax Rule": [
 			{
@@ -54,9 +57,33 @@ def ensure_tax_selection_fields():
 				"hidden": 1,
 				"read_only": 1,
 				"default": "0",
-			}
+			},
+			{
+				"fieldname": THIRD_COUNTRY_SIGNATURE,
+				"fieldtype": "Data",
+				"label": "Managed third-country rule signature",
+				"hidden": 1,
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
+			},
 		],
 	}
+	for doctype in SALES_DOCTYPES + PURCHASE_DOCTYPES:
+		definitions[doctype] = confirmation_fields(doctype in SALES_DOCTYPES)
+	for doctype in ("Sales Invoice", "Purchase Invoice"):
+		definitions[doctype].append(
+			{
+				"fieldname": "kmu_third_country_vat_country",
+				"fieldtype": "Link",
+				"options": "Country",
+				"label": "Third country at submission",
+				"hidden": 1,
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
+			}
+		)
 	missing = {
 		doctype: [
 			field
@@ -105,16 +132,28 @@ def validate_item_tax_settings(doc, method=None):
 		)
 
 
+def _other_eu_address(address, country):
+	if country not in EU_COUNTRIES - {"Austria"}:
+		return False
+	postcode = frappe.db.get_value("Address", address, "pincode") if country == "Spain" else None
+	return vat_territory(country, postcode, goods=True) == "EU"
+
+
 def validate_country_tax_selection(doc, method=None):
 	"""Reject stale domestic/OSS defaults; preserve manual and mapped native taxes."""
+	previous = doc.get_doc_before_save() if hasattr(doc, "get_doc_before_save") else None
+	if previous and previous.docstatus == 1:
+		return
+	# Derive this snapshot on the server. A later address edit must not change
+	# the tax jurisdiction of a submitted invoice or its linked credit note.
+	invoice = doc.doctype in ("Sales Invoice", "Purchase Invoice")
+	if invoice and doc.get("kmu_third_country_vat_country"):
+		doc.set("kmu_third_country_vat_country", None)
 	if doc.get("is_return") and doc.get("return_against"):
 		return
 	if not setup_enabled(doc.get("company")):
 		return
 	if doc.doctype not in SALES_DOCTYPES + PURCHASE_DOCTYPES:
-		return
-	previous = doc.get_doc_before_save() if hasattr(doc, "get_doc_before_save") else None
-	if previous and previous.docstatus == 1:
 		return
 	is_sales = doc.doctype in SALES_DOCTYPES
 	party_type = "Customer" if is_sales else "Supplier"
@@ -126,42 +165,27 @@ def validate_country_tax_selection(doc, method=None):
 	template_type = "Sales Taxes and Charges Template" if is_sales else "Purchase Taxes and Charges Template"
 	template = (
 		frappe.db.get_value(
-			template_type, doc.get("taxes_and_charges"), ["title", "tax_category", "disabled"], as_dict=True
+			template_type,
+			doc.get("taxes_and_charges"),
+			["title", "tax_category", "disabled", "company"],
+			as_dict=True,
 		)
 		if doc.get("taxes_and_charges")
 		else None
 	)
-	if template and template.tax_category:
+	third_country = template and template.title in THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS
+	if template and template.tax_category and not third_country:
 		return  # Historical open documents retain their original category-specific setup.
 	if template and template.disabled:
 		frappe.throw(_("The selected tax template is disabled. Select an active tax template."))
-	if template and (country_field := THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS.get(template.title)):
-		is_shipping = country_field == "shipping_country"
-		if is_shipping:
-			address = doc.get("shipping_address_name")
-			country = frappe.db.get_value("Address", address, "country") if address else None
-		if not party or not country or country in EU_VAT_COUNTRIES:
-			frappe.throw(
-				_(
-					"The selected third-country tax template requires a party and a {0} address outside the EU."
-				).format(_("shipping") if is_shipping else _("billing"))
-			)
-		if template.title in (EXPORT_GOODS, IMPORT_GOODS) and is_northern_ireland(
-			country,
-			frappe.db.get_value("Address", address, "pincode") if country == "United Kingdom" else None,
-		):
-			frappe.throw(
-				_("Select the applicable tax treatment for goods moving to or from Northern Ireland.")
-			)
-		return
 	tax_type = "Sales" if is_sales else "Purchase"
 	aliases = DOCUMENT_TEMPLATE_TITLE_ALIASES[tax_type]
 	title = next((old for old, new in aliases.items() if template and template.title == new), None)
 	if template and title is None and template.title in aliases:
 		title = template.title  # Retained, customized or historically linked old templates.
-	if template and title is None:
+	if template and title is None and not third_country:
 		return  # User-authored native templates keep their own business rules.
-	if not party:
+	if not party and not third_country:
 		if title and title != "Österreich":
 			frappe.throw(
 				_(
@@ -169,7 +193,7 @@ def validate_country_tax_selection(doc, method=None):
 				)
 			)
 		return  # Domestic and custom lead/prospect quotations keep their native flow.
-	if doc.get("tax_category"):
+	if doc.get("tax_category") or (third_country and template.tax_category):
 		frappe.throw(_("Clear the old Tax Category before using a category-free country tax template."))
 	if not template and doc.get("taxes") and not doc.get("taxes_and_charges"):
 		return  # Explicit native tax rows remain available without a reusable template.
@@ -177,6 +201,12 @@ def validate_country_tax_selection(doc, method=None):
 		frappe.throw(
 			_("Select a tax template or configure an appropriate native Tax Rule for this transaction.")
 		)
+	if third_country:
+		if template.company != doc.company:
+			frappe.throw(_("Select a third-country template for the document company."))
+		vat_country = validate_third_country(doc, party, template.title, tax_type)
+		if invoice:
+			doc.set("kmu_third_country_vat_country", vat_country)
 	if title == "Deutschland" or (title and title.startswith("EU –")):
 		group_field = "customer_group" if is_sales else "supplier_group"
 		meta = getattr(doc, "meta", None)
@@ -192,7 +222,7 @@ def validate_country_tax_selection(doc, method=None):
 				)
 			)
 	if title and title.startswith("EU –"):
-		if country not in EU_COUNTRIES - {"Austria"}:
+		if not _other_eu_address(address, country):
 			frappe.throw(
 				_("The selected EU tax template requires a party billing address in another EU member state.")
 			)
@@ -200,10 +230,18 @@ def validate_country_tax_selection(doc, method=None):
 			frappe.throw(
 				_("Enter and verify the customer or supplier VAT ID before using the EU tax template.")
 			)
+		if not is_sales and title == "EU – Waren" and (dispatch := doc.get("dispatch_address")):
+			origin = frappe.db.get_value("Address", dispatch, "country")
+			if not _other_eu_address(dispatch, origin):
+				frappe.throw(
+					_(
+						"The EU acquisition template requires dispatch from another EU member state. Check the dispatch address and customs procedure."
+					)
+				)
 		if is_sales and title == "EU – Waren":
 			shipping = doc.get("shipping_address_name") or address
 			destination = frappe.db.get_value("Address", shipping, "country") if shipping else None
-			if destination not in EU_COUNTRIES - {"Austria"}:
+			if not _other_eu_address(shipping, destination):
 				frappe.throw(
 					_(
 						"The EU goods template requires delivery to another EU member state. Check the delivery address and tax treatment."

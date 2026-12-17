@@ -11,18 +11,7 @@ from kmu_erp_austria.bmd_export.services.account_suggestions import (
 	money_value,
 	suggest_accounts,
 )
-
-
-def _json_object(value, label: str) -> dict:
-	try:
-		parsed = frappe.parse_json(value) if isinstance(value, str) else value
-	except (ValueError, TypeError):
-		frappe.throw(_("{0} must be a JSON object.").format(label))
-	if parsed is None:
-		return {}
-	if not isinstance(parsed, dict):
-		frappe.throw(_("{0} must be a JSON object.").format(label))
-	return dict(parsed)
+from kmu_erp_austria.bmd_export.services.validation import json_object
 
 
 def _company(name: str):
@@ -163,8 +152,8 @@ def _validate_answers(answers: dict) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def get_account_suggestion(context_json: str | dict, answers_json: str | dict | None = None) -> dict:
-	context = _prepare_context(_json_object(context_json, _("Context")))
-	answers = _validate_answers(_json_object(answers_json, _("Answers")))
+	context = _prepare_context(json_object(context_json, _("Context")))
+	answers = _validate_answers(json_object(answers_json, _("Answers")))
 	return suggest_accounts(context, answers)
 
 

@@ -27,11 +27,13 @@ EU_SALES_ACCOUNT_NUMBERS = ("3512", "3513")
 IMPORT_VAT_ACCOUNT = "2510"
 EXPORT_GOODS_TAX_ACCOUNT = "3522"
 EXPORT_SERVICES_TAX_ACCOUNT = "3523"
-THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS = (
-	IMPORT_VAT_ACCOUNT,
-	EXPORT_GOODS_TAX_ACCOUNT,
-	EXPORT_SERVICES_TAX_ACCOUNT,
-)
+# These ledgers are optional. A matching number alone must never re-purpose a customer's account.
+THIRD_COUNTRY_ACCOUNT_NAMES = {
+	IMPORT_VAT_ACCOUNT: "Einfuhrumsatzsteuer",
+	EXPORT_GOODS_TAX_ACCOUNT: "Steuerfreie Ausfuhrlieferungen",
+	EXPORT_SERVICES_TAX_ACCOUNT: "Nicht steuerbare Drittland-Dienstleistungen",
+}
+THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS = tuple(THIRD_COUNTRY_ACCOUNT_NAMES)
 EXPORT_GOODS = "Drittland – Steuerfreie Ausfuhrlieferung"
 EXPORT_SERVICES = "Drittland – Nicht steuerbare Dienstleistungen"
 IMPORT_GOODS = "Drittland – Wareneinfuhr (Lieferantenrechnung)"
@@ -39,7 +41,7 @@ IMPORT_SERVICES = "Drittland – Dienstleistungen Reverse Charge"
 THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS = {
 	EXPORT_GOODS: "shipping_country",
 	EXPORT_SERVICES: "billing_country",
-	IMPORT_GOODS: "billing_country",
+	IMPORT_GOODS: "shipping_country",
 	IMPORT_SERVICES: "billing_country",
 }
 REVERSE_CHARGE_RATES = (
@@ -339,6 +341,11 @@ def _get_account(company, account_number):
 		{
 			"company": company,
 			"account_number": account_number,
+			**(
+				{"account_name": THIRD_COUNTRY_ACCOUNT_NAMES[account_number]}
+				if account_number in THIRD_COUNTRY_ACCOUNT_NAMES
+				else {}
+			),
 			"is_group": 0,
 			"disabled": 0,
 			"account_type": "Tax",
@@ -494,6 +501,10 @@ def _document_template_matches(doc, company, tax_type, spec):
 			row.charge_type != "On Net Total"
 			or Decimal(str(row.rate or 0)) != Decimal(str(entry["rate"]))
 			or row.get("included_in_print_rate")
+			or (
+				spec["title"] in THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS
+				and row.get("description") != entry["description"]
+			)
 		):
 			return False
 		if tax_type == "Purchase" and (

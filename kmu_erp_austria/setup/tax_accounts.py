@@ -4,18 +4,13 @@ import click
 import frappe
 from frappe.utils import flt
 
-from kmu_erp_austria.setup.tax_templates import (
-	EXPORT_GOODS_TAX_ACCOUNT,
-	EXPORT_SERVICES_TAX_ACCOUNT,
-	IMPORT_VAT_ACCOUNT,
-)
+from kmu_erp_austria.setup.tax_templates import THIRD_COUNTRY_ACCOUNT_NAMES
 
 TAX_ACCOUNTS = (
 	("2500", "Vorsteuer", "Asset"),
 	("2501", "Vorsteuer aus ig. Erwerb", "Asset"),
 	("2502", "Vorsteuer § 19/Art 19 (Reverse Charge)", "Asset"),
 	("2508", "Vorsteuer sonstige Leistungen EU", "Asset"),
-	(IMPORT_VAT_ACCOUNT, "Einfuhrumsatzsteuer", "Asset"),
 	("2511", "Vorsteuer Deutschland", "Asset"),
 	("3500", "Umsatzsteuer", "Liability"),
 	("3501", "Umsatzsteuer aus ig. Erwerb", "Liability"),
@@ -24,8 +19,10 @@ TAX_ACCOUNTS = (
 	("3511", "Umsatzsteuer in anderem EU-Land", "Liability"),
 	("3512", "Steuerfreie EU-Warenlieferungen", "Liability"),
 	("3513", "Nicht steuerbare EU-Dienstleistungen", "Liability"),
-	(EXPORT_GOODS_TAX_ACCOUNT, "Steuerfreie Ausfuhrlieferungen", "Liability"),
-	(EXPORT_SERVICES_TAX_ACCOUNT, "Nicht steuerbare Drittland-Dienstleistungen", "Liability"),
+	*(
+		(number, label, "Asset" if number.startswith("25") else "Liability")
+		for number, label in THIRD_COUNTRY_ACCOUNT_NAMES.items()
+	),
 )
 
 
@@ -34,19 +31,31 @@ def ensure_tax_accounts(company: str) -> bool:
 	if not frappe.db.exists("Account", {"company": company}):
 		return False
 	# Validate existing numbered accounts before making changes to this company's setup.
-	for number, _label, root_type in TAX_ACCOUNTS:
+	for number, label, root_type in TAX_ACCOUNTS:
 		existing = frappe.db.get_value(
 			"Account",
 			{"company": company, "account_number": number},
-			["name", "account_type", "root_type", "is_group", "disabled"],
+			["name", "account_name", "account_type", "root_type", "is_group", "disabled", "tax_rate"],
 			as_dict=True,
 		)
-		if existing and (
+		if not existing:
+			continue
+		optional = number in THIRD_COUNTRY_ACCOUNT_NAMES
+		if (
 			existing.is_group
 			or existing.disabled
 			or existing.root_type != root_type
 			or existing.account_type != "Tax"
+			or (optional and (existing.account_name != label or flt(existing.tax_rate)))
 		):
+			if optional:
+				click.echo(
+					click.style(
+						f"  {company}: account {number} conflicts with {label}. Preserved the account and skipped its third-country template.",
+						fg="yellow",
+					)
+				)
+				continue
 			click.echo(
 				click.style(
 					f"  Tax setup for '{company}' skipped: account {number} must be an active "
@@ -58,6 +67,8 @@ def ensure_tax_accounts(company: str) -> bool:
 	for number, label, root_type in TAX_ACCOUNTS:
 		name = frappe.db.get_value("Account", {"company": company, "account_number": number}, "name")
 		if name:
+			if number in THIRD_COUNTRY_ACCOUNT_NAMES:
+				continue
 			doc = frappe.get_doc("Account", name)
 			if flt(doc.tax_rate) != 0:
 				doc.tax_rate = 0
@@ -65,6 +76,8 @@ def ensure_tax_accounts(company: str) -> bool:
 			continue
 		parent = _tax_parent(company, root_type)
 		if not parent:
+			if number in THIRD_COUNTRY_ACCOUNT_NAMES:
+				continue
 			return False
 		frappe.get_doc(
 			{
