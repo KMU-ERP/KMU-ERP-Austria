@@ -24,10 +24,45 @@ DE_RATES = (19, 7)
 AT_TAX_ACCOUNT_NUMBERS = ("2500", "3500", "2501", "3501", "2508", "3508", "2502", "3502")
 DE_TAX_ACCOUNT_NUMBERS = ("2511", "3511")
 EU_SALES_ACCOUNT_NUMBERS = ("3512", "3513")
+IMPORT_VAT_ACCOUNT = "2510"
+EXPORT_GOODS_TAX_ACCOUNT = "3522"
+EXPORT_SERVICES_TAX_ACCOUNT = "3523"
+# These ledgers are optional. A matching number alone must never re-purpose a customer's account.
+THIRD_COUNTRY_ACCOUNT_NAMES = {
+	IMPORT_VAT_ACCOUNT: "Einfuhrumsatzsteuer",
+	EXPORT_GOODS_TAX_ACCOUNT: "Steuerfreie Ausfuhrlieferungen",
+	EXPORT_SERVICES_TAX_ACCOUNT: "Nicht steuerbare Drittland-Dienstleistungen",
+}
+THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS = tuple(THIRD_COUNTRY_ACCOUNT_NAMES)
+EXPORT_GOODS = "Drittland – Steuerfreie Ausfuhrlieferung"
+EXPORT_SERVICES = "Drittland – Nicht steuerbare Dienstleistungen"
+IMPORT_GOODS = "Drittland – Wareneinfuhr (Lieferantenrechnung)"
+IMPORT_SERVICES = "Drittland – Dienstleistungen Reverse Charge"
+THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS = {
+	EXPORT_GOODS: "shipping_country",
+	EXPORT_SERVICES: "billing_country",
+	IMPORT_GOODS: "shipping_country",
+	IMPORT_SERVICES: "billing_country",
+}
+REVERSE_CHARGE_RATES = (
+	{
+		"account_number": "2502",
+		"description": "Vorsteuer Reverse Charge",
+		"rate": 20,
+		"add_deduct_tax": "Add",
+	},
+	{
+		"account_number": "3502",
+		"description": "Umsatzsteuer Reverse Charge",
+		"rate": 20,
+		"add_deduct_tax": "Deduct",
+	},
+)
 TAX_ACCOUNT_DEFAULT_RATES = {
 	**dict.fromkeys(AT_TAX_ACCOUNT_NUMBERS, 20),
 	**dict.fromkeys(DE_TAX_ACCOUNT_NUMBERS, 19),
 	**dict.fromkeys(EU_SALES_ACCOUNT_NUMBERS, 0),
+	**dict.fromkeys(THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS, 0),
 }
 
 # Titles describe the tax treatment; Sales/Purchase are already separate native
@@ -77,6 +112,26 @@ AT_SALES_TEMPLATES = (
 		"title": document_template_title("Sales", "EU – Dienstleistungen"),
 		"rates": (
 			{"account_number": "3513", "description": "Sonstige Leistungen EU – Reverse Charge", "rate": 0},
+		),
+	},
+	{
+		"title": EXPORT_GOODS,
+		"rates": (
+			{
+				"account_number": EXPORT_GOODS_TAX_ACCOUNT,
+				"description": "Steuerfreie Ausfuhrlieferung",
+				"rate": 0,
+			},
+		),
+	},
+	{
+		"title": EXPORT_SERVICES,
+		"rates": (
+			{
+				"account_number": EXPORT_SERVICES_TAX_ACCOUNT,
+				"description": "Im Inland nicht steuerbare Dienstleistung",
+				"rate": 0,
+			},
 		),
 	},
 )
@@ -129,20 +184,7 @@ AT_PURCHASE_TEMPLATES = (
 	},
 	{
 		"title": document_template_title("Purchase", "Reverse Charge"),
-		"rates": (
-			{
-				"account_number": "2502",
-				"description": "Vorsteuer Reverse Charge",
-				"rate": 20,
-				"add_deduct_tax": "Add",
-			},
-			{
-				"account_number": "3502",
-				"description": "Umsatzsteuer Reverse Charge",
-				"rate": 20,
-				"add_deduct_tax": "Deduct",
-			},
-		),
+		"rates": REVERSE_CHARGE_RATES,
 	},
 	{
 		"title": document_template_title("Purchase", "Deutschland"),
@@ -154,6 +196,21 @@ AT_PURCHASE_TEMPLATES = (
 				"add_deduct_tax": "Add",
 			},
 		),
+	},
+	{
+		"title": IMPORT_GOODS,
+		"rates": (
+			{
+				"account_number": IMPORT_VAT_ACCOUNT,
+				"description": "Einfuhrumsatzsteuer separat laut Abgabenbeleg",
+				"rate": 0,
+				"add_deduct_tax": "Add",
+			},
+		),
+	},
+	{
+		"title": IMPORT_SERVICES,
+		"rates": REVERSE_CHARGE_RATES,
 	},
 )
 
@@ -284,6 +341,11 @@ def _get_account(company, account_number):
 		{
 			"company": company,
 			"account_number": account_number,
+			**(
+				{"account_name": THIRD_COUNTRY_ACCOUNT_NAMES[account_number]}
+				if account_number in THIRD_COUNTRY_ACCOUNT_NAMES
+				else {}
+			),
 			"is_group": 0,
 			"disabled": 0,
 			"account_type": "Tax",
@@ -439,6 +501,10 @@ def _document_template_matches(doc, company, tax_type, spec):
 			row.charge_type != "On Net Total"
 			or Decimal(str(row.rate or 0)) != Decimal(str(entry["rate"]))
 			or row.get("included_in_print_rate")
+			or (
+				spec["title"] in THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS
+				and row.get("description") != entry["description"]
+			)
 		):
 			return False
 		if tax_type == "Purchase" and (
@@ -533,6 +599,8 @@ def _normalise_account_rates(account_rates):
 			raise ValueError(f"Invalid tax rate for account {number}")
 		if number in EU_SALES_ACCOUNT_NUMBERS and rate != 0:
 			raise ValueError(f"Tax-free EU account {number} cannot receive a positive item rate")
+		if number in THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS and rate != 0:
+			raise ValueError(f"Drittland account {number} cannot receive a positive item rate")
 		if rate != Decimal(str(TAX_ACCOUNT_DEFAULT_RATES[number])):
 			rates[number] = float(rate)
 	return dict(sorted(rates.items()))

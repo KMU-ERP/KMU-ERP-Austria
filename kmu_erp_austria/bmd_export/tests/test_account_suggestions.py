@@ -728,7 +728,16 @@ class TestSuggestionPermissionsAndRemembering(unittest.TestCase):
 				self.assertEqual(suggest.call_args.args[1]["usage"], "consumption")
 
 	def test_whitelisted_suggestion_rejects_non_object_payloads(self):
-		for value in ([], 1, True, "[]", "false", "malformed JSON"):
+		for value in (
+			[],
+			1,
+			True,
+			"[]",
+			"false",
+			"malformed JSON",
+			'{"amount": NaN}',
+			'{"company":"A","company":"B"}',
+		):
 			with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
 				suggestion_api.get_account_suggestion(value)
 			with self.subTest(answers=value), self.assertRaises(frappe.ValidationError):

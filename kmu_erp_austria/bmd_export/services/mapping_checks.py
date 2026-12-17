@@ -12,8 +12,9 @@ from kmu_erp_austria.bmd_export.services.transform import (
 	TransformError,
 	_tax_amount,
 	_tax_sign,
-	country_group,
 	item_account_context,
+	resolve_tax_mapping,
+	tax_country_group,
 	validate_item_account,
 )
 
@@ -140,7 +141,7 @@ def collect_mapping_errors(invoice: NormalizedInvoice) -> list[dict[str, Any]]:
 				invoice.tax_category,
 				abs(tax.rate).quantize(Decimal("0.001")),
 				tax.account,
-				country_group(invoice.country),
+				tax_country_group(invoice),
 			)
 			for tax in taxes
 		}
@@ -171,15 +172,8 @@ def collect_mapping_errors(invoice: NormalizedInvoice) -> list[dict[str, Any]]:
 				"erp_tax_account": tax.account,
 			}
 			try:
-				mapping = resolver.tax(
-					transaction_type=invoice.transaction_type,
-					rate=abs(tax.rate),
-					tax_category=invoice.tax_category,
-					country=invoice.country,
-					erp_tax_account=tax.account,
-					country_group=country_group(invoice.country),
-				)
-			except MappingResolutionError as error:
+				mapping = resolve_tax_mapping(invoice, tax, resolver)
+			except (MappingResolutionError, TransformError) as error:
 				taxes_resolved = False
 				record(error, tax_context)
 				continue

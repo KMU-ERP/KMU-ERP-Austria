@@ -196,7 +196,16 @@ class TestCountryTaxInstallation(CountryTaxRulesTestCase):
 		with patch.object(rules, "create_custom_fields") as create:
 			rules.ensure_tax_selection_fields()
 			definitions = create.call_args.args[0]
-			self.assertEqual(set(definitions), {"Company", "Tax Rule"})
+			self.assertEqual(
+				set(definitions), {"Company", "Tax Rule", *rules.SALES_DOCTYPES, *rules.PURCHASE_DOCTYPES}
+			)
+			for doctype in rules.SALES_DOCTYPES + rules.PURCHASE_DOCTYPES:
+				fields = {f["fieldname"]: f for f in definitions[doctype]}
+				self.assertTrue(fields["kmu_third_country_basis"]["no_copy"])
+				self.assertEqual("kmu_third_country_reason" in fields, doctype in rules.SALES_DOCTYPES)
+				self.assertEqual("kmu_third_country_vat_country" in fields, doctype.endswith(" Invoice"))
+				self.assertTrue(all(f["print_hide"] for f in fields.values()))
+			self.assertEqual(definitions["Company"][1]["options"], "KMU Third Country Rule")
 			self.assertEqual(create.call_args.kwargs, {"update": False})
 			self.assertEqual(definitions["Company"][0]["default"], "0")
 			self.assertEqual(definitions["Tax Rule"][0]["fieldname"], rules.RULE_MARKER)
@@ -213,7 +222,11 @@ class TestCountryTaxInstallation(CountryTaxRulesTestCase):
 		self.fields = {"Company-kmu_oss_enabled"}
 		with patch.object(rules, "create_custom_fields") as create:
 			rules.ensure_tax_selection_fields()
-			self.assertEqual(set(create.call_args.args[0]), {"Tax Rule"})
+			definitions = create.call_args.args[0]
+			self.assertEqual(
+				set(definitions), {"Company", "Tax Rule", *rules.SALES_DOCTYPES, *rules.PURCHASE_DOCTYPES}
+			)
+			self.assertEqual([f["fieldname"] for f in definitions["Company"]], ["kmu_third_country_rules"])
 			self.assertFalse(create.call_args.kwargs["update"])
 
 	def test_auto_add_is_disabled_once_and_later_settings_are_not_silently_reset(self):

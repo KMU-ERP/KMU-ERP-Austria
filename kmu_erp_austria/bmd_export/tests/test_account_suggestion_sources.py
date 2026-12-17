@@ -5,6 +5,7 @@ import unittest
 from copy import deepcopy
 from datetime import date
 from unittest.mock import Mock, patch
+from urllib.parse import urlunsplit
 
 import frappe
 
@@ -54,7 +55,8 @@ class TestAccountSuggestionSourceValidation(unittest.TestCase):
 			"data:text/html,test",
 			"//example.org/",
 			"file:///tmp/doc.pdf",
-			"https://user:secret@example.org/",
+			"https://reader@example.org/",
+			urlunsplit(("https", ":placeholder@example.org", "/", "", "")),
 			"https:///missing-host",
 			"https://example.org\n/path",
 			"https://example.org/path with spaces",

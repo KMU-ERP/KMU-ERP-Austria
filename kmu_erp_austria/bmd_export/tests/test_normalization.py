@@ -385,6 +385,50 @@ class TestNativeTaxSnapshotsForBMD(unittest.TestCase):
 		self.assertEqual(normalized.items[0].unmatched_tax_accounts, ())
 		self.assertEqual([tax.rate for tax in normalized.items[0].taxes], [Decimal(20)])
 
+	def test_confirmed_third_country_and_zero_components_survive_address_changes(self):
+		from kmu_erp_austria.setup.tax_templates import EXPORT_GOODS, EXPORT_SERVICES, IMPORT_GOODS
+
+		for direction, title, number in (
+			("Sales", EXPORT_GOODS, "3522"),
+			("Sales", EXPORT_SERVICES, "3523"),
+			("Purchase", IMPORT_GOODS, "2510"),
+		):
+			with self.subTest(template=title):
+				doc = self.invoice_document(direction, title, ["Österreich 10%"])
+				doc.customer_address = doc.supplier_address = doc.shipping_address_name = "Now in EU"
+				doc.kmu_third_country_vat_country = "Switzerland"
+				with patch.object(frappe, "db", Mock()) as db:
+					db.get_value.return_value = "Germany"
+					normalized = self.load(doc)
+				self.assertEqual(normalized.country, "Switzerland")
+				self.assertTrue(normalized.third_country)
+				self.assertEqual(normalized.items[0].unmatched_tax_accounts, ())
+				self.assertEqual(
+					[(t.account, t.rate, t.amount) for t in normalized.items[0].taxes],
+					[(f"{number} - TEST", 0, 0)],
+				)
+
+	def test_unconfirmed_custom_zero_account_cannot_silence_a_mismatched_item_template(self):
+		from kmu_erp_austria.setup.tax_templates import EXPORT_GOODS
+
+		doc = self.invoice_document("Sales", EXPORT_GOODS, ["Österreich 10%"])
+		doc.taxes_and_charges = "Custom template"
+		normalized = self.load(doc)
+		self.assertFalse(normalized.third_country)
+		self.assertTrue(normalized.items[0].unmatched_tax_accounts)
+
+	def test_third_country_credit_uses_original_tax_jurisdiction(self):
+		doc = self.invoice_document("Sales", "Österreich", [None])
+		doc.is_return, doc.return_against = 1, "ORIGINAL"
+		with patch.object(frappe, "db", Mock()) as db:
+			db.get_value.side_effect = lambda dt, name, field: {
+				"kmu_third_country_vat_country": "Canada",
+				"posting_date": "2026-10-01",
+			}.get(field)
+			normalized = self.load(doc)
+		self.assertTrue(normalized.third_country)
+		self.assertEqual(normalized.country, "Canada")
+
 	def test_oss_country_uses_delivery_address_and_other_sales_keep_billing_address(self):
 		for header, title, expected_country in (
 			("Deutschland", None, "Germany"),

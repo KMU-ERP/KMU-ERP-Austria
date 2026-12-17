@@ -70,11 +70,14 @@ def _templates_ready(company):
 	from kmu_erp_austria.setup.tax_templates import (
 		AT_PURCHASE_TEMPLATES,
 		AT_SALES_TEMPLATES,
+		THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS,
 		_document_template_matches,
 	)
 
 	for tax_type, definitions in (("Sales", AT_SALES_TEMPLATES), ("Purchase", AT_PURCHASE_TEMPLATES)):
 		for spec in definitions:
+			if spec["title"] in THIRD_COUNTRY_TEMPLATE_COUNTRY_FIELDS:
+				continue  # Optional third-country templates do not gate the shared migration.
 			doctype = f"{tax_type} Taxes and Charges Template"
 			name = frappe.db.get_value(
 				doctype, {"company": company, "title": spec["title"], "disabled": 0}, "name"

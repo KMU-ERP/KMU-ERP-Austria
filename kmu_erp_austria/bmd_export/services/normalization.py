@@ -14,6 +14,10 @@ from kmu_erp_austria.bmd_export.services.models import (
 	NormalizedItem,
 	NormalizedTax,
 )
+from kmu_erp_austria.setup.tax_templates import (
+	EU_SALES_ACCOUNT_NUMBERS,
+	THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS,
+)
 
 STOCK_CLEARING_ACCOUNT_TYPES = {"Stock", "Stock Received But Not Billed"}
 INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
@@ -24,7 +28,6 @@ INELIGIBLE_STOCK_EXPENSE_ACCOUNT_TYPES = {
 	"Expenses Included In Valuation",
 	"Expenses Included In Asset Valuation",
 }
-EU_ZERO_TAX_ACCOUNT_NUMBERS = {"3512", "3513"}
 OSS_TAX_ACCOUNT_NUMBERS = {"3511"}
 OSS_TEMPLATE_TITLES = {"Deutschland", "Deutschland – OSS", "OSS Deutschland", "DE OSS Verkauf"}  # noqa: RUF001
 
@@ -214,11 +217,17 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 	account_numbers = {
 		account: frappe.get_cached_value("Account", account, "account_number") for account in tax_accounts
 	}
+	vat_country = doc.get("kmu_third_country_vat_country")
+	if doc.get("is_return") and doc.get("return_against"):
+		vat_country = frappe.db.get_value(doctype, doc.return_against, "kmu_third_country_vat_country")
 	intentional_zero_accounts = {
-		account for account, number in account_numbers.items() if number in EU_ZERO_TAX_ACCOUNT_NUMBERS
+		account
+		for account, number in account_numbers.items()
+		if number in EU_SALES_ACCOUNT_NUMBERS
+		or (vat_country and number in THIRD_COUNTRY_ZERO_ACCOUNT_NUMBERS)
 	}
-	country = _address_country(address)
-	if is_sales:
+	country = vat_country or _address_country(address)
+	if is_sales and not vat_country:
 		is_oss = any(number in OSS_TAX_ACCOUNT_NUMBERS for number in account_numbers.values())
 		if not is_oss and doc.get("taxes_and_charges"):
 			is_oss = (
@@ -247,6 +256,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 				rate=decimal_value(detail.rate),
 				amount=decimal_value(detail.amount),
 				taxable_amount=decimal_value(detail.taxable_amount),
+				add_deduct_tax=tax_row.get("add_deduct_tax"),
 			)
 		)
 
@@ -307,6 +317,7 @@ def load_invoice(doctype: str, name: str, *, check_permissions: bool = True) -> 
 		party_name=party_name or party,
 		control_account=doc.debit_to if is_sales else doc.credit_to,
 		country=country,
+		third_country=bool(vat_country),
 		tax_category=doc.get("tax_category"),
 		currency=doc.currency,
 		company_currency=company_currency,

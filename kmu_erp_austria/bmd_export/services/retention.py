@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 import frappe
@@ -23,6 +24,10 @@ def cleanup_expired_artifacts() -> None:
 			continue
 		if get_datetime(batch.completed_at) + timedelta(days=int(retention_days)) > now_datetime():
 			continue
+		# Validate the stored audit trail before deleting any physical file.
+		log = json.loads(batch.retention_log) if batch.retention_log else []
+		if not isinstance(log, list):
+			raise ValueError("Invalid BMD retention log")
 		deleted = []
 		for fieldname in ("csv_file", "zip_file"):
 			file_url = batch.get(fieldname)
@@ -42,7 +47,6 @@ def cleanup_expired_artifacts() -> None:
 				frappe.delete_doc("File", file_name, ignore_permissions=True)
 				deleted.append({"field": fieldname, "file": file_name, "file_url": file_url})
 		if deleted:
-			log = frappe.parse_json(batch.retention_log) if batch.retention_log else []
 			log.append({"deleted_at": str(now_datetime()), "artifacts": deleted})
 			frappe.db.set_value(
 				"BMD Export Batch",
